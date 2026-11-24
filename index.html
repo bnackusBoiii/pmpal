@@ -864,15 +864,32 @@
     }
 
     function buildCloseoutXLSX(list) {
-      const cols = ["E NUMBER", "WORKER NUMBER", "TIME TO COMPLETE", "CLOSE MESSAGE", "EQUIPMENT USED"];
+      const cols = ["E NUMBER", "WORKER NUMBER", "TIME TO COMPLETE", "DATE DONE", "CLOSE MESSAGE", "EQUIPMENT USED"];
 
+      // YYYY-MM-DD in local time (toISOString would shift late-day PMs to the next date)
+      const fmtDate = (v) => {
+        if (!v) return "";
+        const d = new Date(v);
+        if (isNaN(d)) return String(v);
+        const p = (n) => String(n).padStart(2, "0"); 
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+       };
+
+  // "E25252 TACHOMETER"
+  const toolLabel = (id) => {
+    const desc = getAsset(id)?.description ?? "";
+    return desc ? `${id} ${desc}` : id;
+  };
+      
       const rows = list.map(r => ({
-        "E NUMBER": r.assetId,
-        "WORKER NUMBER": /^\d+$/.test(r.techId || "") ? Number(r.techId) : (r.techId ?? ""),
-        "TIME TO COMPLETE": r.hours ?? "",
-        "CLOSE MESSAGE": recordText(r),
-        "EQUIPMENT USED": (r.toolsUsed || []).join(", ")
-      }));
+         "E NUMBER": r.assetId,
+         "WORKER NUMBER": /^\d+$/.test(r.techId || "") ? Number(r.techId) : (r.techId ?? ""),
+         "TIME TO COMPLETE": r.hours ?? "",
+         "DATE DONE": fmtDate(r.completedAt),
+         "CLOSE MESSAGE": recordText(r),
+         "EQUIPMENT USED": (r.toolsUsed || []).map(toolLabel).join(", ")
+       }));
+
 
       const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
       ws["!cols"] = [{ wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 100 }, { wch: 30 }];
