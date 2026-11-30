@@ -917,6 +917,16 @@ function buildCloseoutXLSX(list) {
       }
     }
 
+    function parseAssetCSV(text) {
+  return parseCSV(text).slice(1)   // skip header
+    .map(([id, description, location]) => ({
+      id: (id || "").trim(),
+      description: (description || "").trim(),
+      location: (location || "").trim()
+    }))
+    .filter(r => r.id);
+}
+
     async function importStatic(file) {
       try {
         const rows = parseCSV(await file.text());
@@ -1251,14 +1261,7 @@ function buildCloseoutXLSX(list) {
     async function importFile(file) {
       app.innerHTML = "<p>Importing...</p>";
       const text = await file.text();
-      const rows = parseCSV(text)
-        .slice(1) // skip header row
-        .map(([id, description, location]) => ({
-          id: (id || "").trim(),
-          description: (description || "").trim(),
-          location: (location || "").trim()
-        }))
-        .filter(r => r.id);
+      const rows = parseAssetCSV(await file.text());
 
       const db = await dbPromise;
       const tx = db.transaction("assets", "readwrite");
