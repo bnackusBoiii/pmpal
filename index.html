@@ -101,82 +101,60 @@
     }
 
     // ─── HTML → canvas → monochrome bitmap → ZPL ^GFA ───
-    function htmlToBitmapZpl(htmlContent, opts = {}) {
-      const width  = opts.width  || 384;
-      const dpi    = opts.dpi    || 203;
-      const height = opts.height || Math.round(120 * dpi / 203);  // ~120px default (shorter label = faster transfer)
+    async function htmlToBitmapZpl(htmlContent, opts = {}) {
+      const width = opts.width || 384;
       const bytesPerLine = Math.ceil(width / 8);
 
-      // Create container positioned just below the viewport so html2canvas can render it
       const container = document.createElement("div");
-      container.style.position = "absolute";
-      container.style.top = "9999px";
-      container.style.left = "0";
-      container.style.width = width + "px";
-      container.style.height = height + "px";
-      container.style.background = "white";
-      container.style.fontFamily = "sans-serif";
-      container.style.fontSize = "10px";
-      container.style.padding = "4px";
+      container.style.cssText =
+        `position:fixed;left:0;top:0;z-index:-1;pointer-events:none;` +
+        `width:${width}px;margin:0;padding:0;box-sizing:border-box;background:#fff;`;
       container.innerHTML = htmlContent;
       document.body.appendChild(container);
 
-      // Force reflow so the browser knows the dimensions
-      container.offsetHeight;
+      try {
+        const height = Math.ceil(container.offsetHeight);   // measure the real height
 
-      return html2canvas(container, {
-        width,
-        height,
-        backgroundColor: "#ffffff",
-        scale: 1,
-      }).then(canvas => {
-        // Debug: log canvas dimensions so we know what we got
-        console.log("html2canvas canvas size: " + canvas.width + "x" + canvas.height);
-        document.body.removeChild(container);
-        const ctx = canvas.getContext("2d");
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const pixels = imgData.data;
-        const actualWidth = canvas.width;
-        const actualHeight = canvas.height;
+        const canvas = await html2canvas(container, {
+          width, height, scale: 1, backgroundColor: "#ffffff"
+        });
 
-        // Pad to target dimensions if html2canvas produced a smaller canvas
-        const paddedPixels = new Uint8ClampedArray(actualWidth * actualHeight * 4);
-        for (let i = 0; i < pixels.length; i++) {
-          paddedPixels[i] = pixels[i];
-        }
+        const px = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        const rows = [];
+        let black = 0;
 
-        // Build hex string: each byte = 8 pixels, MSB-first
-        // black pixel (luminance <= 128) = 1 (print), white = 0 (no print)
-        let hex = "";
         for (let y = 0; y < height; y++) {
           for (let b = 0; b < bytesPerLine; b++) {
             let byte = 0;
             for (let bit = 0; bit < 8; bit++) {
-              const pxX = b * 8 + bit;
-              const pxY = y;
-              if (pxX < actualWidth && pxY < actualHeight) {
-                const pxIdx = (pxY * actualWidth + pxX) * 4;
-                const r = paddedPixels[pxIdx], g = paddedPixels[pxIdx + 1], bl = paddedPixels[pxIdx + 2];
-                const luminance = 0.299 * r + 0.587 * g + 0.114 * bl;
-                if (luminance <= 128) byte |= (1 << (7 - bit));
+              const x = b * 8 + bit;
+              if (x < canvas.width && y < canvas.height) {
+                const i = (y * canvas.width + x) * 4;
+                const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+                if (lum <= 128) byte |= 1 << (7 - bit);
               }
-              // pixels beyond canvas bounds stay 0 (white)
             }
-            hex += byte.toString(16).padStart(2, "0").toUpperCase();
+            if (byte) black++;
+            rows.push(byte.toString(16).padStart(2, "0").toUpperCase());
           }
         }
-        console.log("hex length: " + hex.length + " chars (~" + (hex.length/2) + " bytes)");
-        return `^XA^CI28^GFA,${width * height},${width},${bytesPerLine},${hex}^FS^XZ`;
-      });
+
+        toast(`${width}x${height}, ${black} black bytes`);   // delete once it prints
+
+        const total = bytesPerLine * height;
+        return `^XA^CI28^PW${width}^LL${height}^LH0,0^FO0,0^GFA,${total},${total},${bytesPerLine},${rows.join("")}^FS^XZ`;
+      } finally {
+        container.remove();
+      }
     }
 
     // ─── Test label HTML builder (replaces TEST_ZPL) ───
     function buildTestLabelHtml() {
       const today = new Date();
-      const dateStr = `${String(today.getMonth()+1).padStart(2,'0')}/${String(today.getDate()).padStart(2,'0')}/${today.getFullYear()}`;
+      const dateStr = `${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}/${today.getFullYear()}`;
 
       return [
-        '<div style="width:384px; padding:3px; font-family:sans-serif;">',
+        '<div style="width:384px; box-sizing:border-box; padding:3px; font-family:sans-serif;">',
         '  <div style="border:4px solid black; padding:5px; box-sizing:border-box;">',
         '    <div style="display:flex; align-items:flex-start; margin-bottom:3px;">',
         '      <div style="width:38px; height:38px; border:2px solid black; border-radius:50%; margin-right:6px; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:bold; flex-shrink:0;">LOGO</div>',
