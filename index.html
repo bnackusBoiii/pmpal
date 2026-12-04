@@ -103,13 +103,13 @@
     function htmlToBitmapZpl(htmlContent, opts = {}) {
       const width  = opts.width  || 384;
       const dpi    = opts.dpi    || 203;
-      const height = opts.height || Math.round(254 * dpi / 203);
+      const height = opts.height || Math.round(120 * dpi / 203);  // ~120px default (shorter label = faster transfer)
       const bytesPerLine = Math.ceil(width / 8);
 
-      // Create hidden container (visible to renderer, invisible to user)
+      // Create container positioned just below the viewport so html2canvas can render it
       const container = document.createElement("div");
-      container.style.position = "fixed";
-      container.style.top = "0";
+      container.style.position = "absolute";
+      container.style.top = "9999px";
       container.style.left = "0";
       container.style.width = width + "px";
       container.style.height = height + "px";
@@ -117,9 +117,6 @@
       container.style.fontFamily = "sans-serif";
       container.style.fontSize = "10px";
       container.style.padding = "4px";
-      container.style.opacity = "0";
-      container.style.pointerEvents = "none";
-      container.style.zIndex = "-1";
       container.innerHTML = htmlContent;
       document.body.appendChild(container);
 
@@ -167,6 +164,7 @@
             hex += byte.toString(16).padStart(2, "0").toUpperCase();
           }
         }
+        console.log("hex length: " + hex.length + " chars (~" + (hex.length/2) + " bytes)");
         return `^XA^CI28^GFA,${width * height},${width},${bytesPerLine},${hex}^FS^XZ`;
       });
     }
@@ -1421,7 +1419,7 @@
       document.getElementById("testPrint").onclick = async () => {
         try {
           toast("Rendering...");
-          const zpl = await htmlToBitmapZpl(buildTestLabelHtml());
+          const zpl = await htmlToBitmapZpl(buildTestLabelHtml(), { height: 300 });
           await printZpl(zpl);
           toast("Sent to printer");
         } catch (err) {
