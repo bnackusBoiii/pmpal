@@ -149,51 +149,43 @@
     }
 
     // ─── Test label HTML builder (replaces TEST_ZPL) ───
-    function buildTestLabelHtml() {
-      const today = new Date();
-      const dateStr = `${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getDate()).padStart(2, '0')}/${today.getFullYear()}`;
+    function buildTestLabelHtml(o = {}) {
+      const now = new Date();
+      const month = o.month ?? now.getMonth() + 1;
+      const yy = o.yy ?? String(now.getFullYear() + 1).slice(-2);
+      const cycle = o.cycle ?? "A";            // Q, S, A or B
+      const tech = o.tech ?? "204";
 
-      return [
-        '<div style="width:384px; box-sizing:border-box; padding:3px; font-family:sans-serif;">',
-        '  <div style="border:4px solid black; padding:5px; box-sizing:border-box;">',
-        '    <div style="display:flex; align-items:flex-start; margin-bottom:3px;">',
-        '      <div style="width:38px; height:38px; border:2px solid black; border-radius:50%; margin-right:6px; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:bold; flex-shrink:0;">LOGO</div>',
-        '      <div style="flex:1; font-size:10px;">',
-        '        <div style="font-size:14px; font-weight:bold;">ALBANY MED</div>',
-        '        <div style="font-size:12px;">Health System</div>',
-        '        <div style="border-bottom:1px solid black; margin-top:1px;"></div>',
-        '        <div style="font-size:10px;">ALBANY MEDICAL CENTER</div>',
-        '      </div>',
-        '      <div style="text-align:right; font-size:11px; flex-shrink:0;">',
-        '        <div>Clinical</div>',
-        '        <div>Engineering</div>',
-        '        <div style="margin-top:2px;">518 262-3228</div>',
-        '      </div>',
-        '    </div>',
-        '    <div style="margin-top:5px;">',
-        '      <div style="font-size:14px; font-weight:bold;">INSPECTION PASSED</div>',
-        '      <div style="border-bottom:2px solid black; margin-top:2px;"></div>',
-        '    </div>',
-        '    <div style="margin-top:4px; font-size:11px; display:flex; align-items:center;">',
-        '      <span style="margin-right:2px;">Expires:</span>',
-        '      <span style="position:relative; display:inline-flex; align-items:center; justify-content:center; width:26px; height:22px; border-radius:50%; border:2px solid black; margin-right:2px;">Q</span>',
-        '      <span style="margin-right:2px;">/</span>',
-        '      <span style="margin-right:2px;">S</span>',
-        '      <span style="margin-right:2px;">/</span>',
-        '      <span style="margin-right:2px;">A</span>',
-        '      <span style="margin-right:2px;">/</span>',
-        '      <span style="margin-right:2px;">B</span>',
-        '    </div>',
-        '    <div style="display:flex; margin-top:8px;">',
-        '      <div style="flex:1;">',
-        '        <div style="font-size:28px; font-weight:bold;">' + dateStr + '</div>',
-        '        <div style="font-size:12px;">Technician: 204</div>',
-        '      </div>',
-        '      <div style="width:142px; height:117px; border:4px solid black; margin-left:8px; flex-shrink:0;"></div>',
-        '    </div>',
-        '  </div>',
-        '</div>',
-      ].join('');
+      const T = (css, inner) =>
+        `<div style="position:absolute;white-space:nowrap;${css}">${inner}</div>`;
+
+      const letters = ["Q", "S", "A", "B"].map(c =>
+        `<span style="display:inline-block;box-sizing:border-box;width:19px;height:19px;` +
+        `line-height:15px;text-align:center;border-radius:50%;` +
+        (c === cycle ? "border:2px solid #000;font-weight:bold;" : "border:2px solid transparent;") +
+        `">${c}</span>`
+      ).join('<span style="margin:0 2px">/</span>');
+
+      return `
+<div style="width:384px;box-sizing:border-box;padding:5px 0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif">
+ <div style="position:relative;width:384px;height:244px;box-sizing:border-box;border:4px solid #000;border-radius:15px;overflow:hidden">
+  <svg style="position:absolute;left:10px;top:8px" width="38" height="38" viewBox="0 0 38 38">
+    <circle cx="19" cy="19" r="18" fill="#000"/>
+    <path d="M6 26 Q18 6 34 14" stroke="#fff" stroke-width="3" fill="none"/>
+  </svg>
+  ${T("left:53px;top:8px;font:bold 15px/17px Georgia,serif", "ALBANY MED")}
+  ${T("left:53px;top:24px;font:bold 14px/15px Arial", "Health System")}
+  ${T("left:53px;top:43px;width:114px;height:1px;background:#000", "")}
+  ${T("left:53px;top:47px;font:bold 14px/15px Arial", "ALBANY MEDICAL CENTER")}
+  ${T("left:226px;top:6px;width:142px;text-align:center;font:16px/19px Arial", "Clinical<br>Engineering<br><i>518 262-3228</i>")}
+  ${T("left:10px;top:71px;font:bold 18px/20px Arial;text-decoration:underline", "INSPECTION PASSED")}
+  ${T("left:10px;top:93px;font:15px/19px Arial", "Expires: (" + letters + ")")}
+  ${T("left:8px;top:107px;font:56px/58px Arial", month + "/1/" + yy)}
+  ${T("left:13px;top:167px;font:20px/23px Arial", "Technician: " + tech)}
+  <div style="position:absolute;left:224px;top:71px;width:142px;height:117px;box-sizing:border-box;border:4px solid #000;border-radius:23px"></div>
+  ${T("left:0;right:0;bottom:0;height:38px;background:#000;color:#fff;text-align:center;font:bold 19px/38px Arial", "PM SAFETY INSPECTION TAG")}
+ </div>
+</div>`;
     }
 
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
