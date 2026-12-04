@@ -689,10 +689,43 @@
     const SVC = "38eb4a80-c570-11e3-9507-0002a5d5c51b";
     const TX = "38eb4a82-c570-11e3-9507-0002a5d5c51b";
     const TEST_ZPL = `^XA
+^CI28
 ^PW384
-^LL262
-^FO0,0^GB384,262,4^FS
-^FO20,30^A0N,40,40^FDPM-pal test^FS
+^LL254
+^LH0,0
+^FX frame and footer bar
+^FO0,5^GB384,244,5,B,1^FS
+^FO5,205^GB374,40,40,B,0^FS
+^FO5,214^FB374,1,0,C^A0N,22,18^FR^FDPM SAFETY INSPECTION TAG^FS
+^FX header left (logo placeholder circle)
+^FO14,16^GE38,38,38,B^FS
+^FO57,16^A0N,17,14^FDALBANY MED^FS
+^FO57,33^A0N,15,12^FDHealth System^FS
+^FO57,52^GB114,1,1^FS
+^FO57,56^A0N,14,8^FDALBANY MEDICAL CENTER^FS
+^FX header right
+^FO230,15^FB142,1,0,C^A0N,17,14^FDClinical^FS
+^FO230,33^FB142,1,0,C^A0N,17,14^FDEngineering^FS
+^FO230,51^FB142,1,0,C^A0N,17,12^FD518 262-3228^FS
+^FX inspection passed (double strike for bold) and underline
+^FO14,76^A0N,19,13^FDINSPECTION PASSED^FS
+^FO15,76^A0N,19,13^FDINSPECTION PASSED^FS
+^FO14,95^GB205,2,2^FS
+^FX cycle letters, ring around the active one
+^FO14,102^A0N,15,12^FDExpires:^FS
+^FO102,102^A0N,15,13^FDQ^FS
+^FO116,102^A0N,15,13^FD/^FS
+^FO130,102^A0N,15,13^FDS^FS
+^FO144,102^A0N,15,13^FD/^FS
+^FO158,102^A0N,15,13^FDA^FS
+^FO172,102^A0N,15,13^FD/^FS
+^FO186,102^A0N,15,13^FDB^FS
+^FO150,99^GE26,22,2,B^FS
+^FX date and technician
+^FO11,120^A0N,52,34^FD12/1/27^FS
+^FO13,176^A0N,22,16^FDTechnician: 204^FS
+^FX color block placeholder (outline only)
+^FO227,80^GB142,117,4,B,3^FS
 ^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
