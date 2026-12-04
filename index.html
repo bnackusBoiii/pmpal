@@ -106,18 +106,25 @@
       const height = opts.height || Math.round(254 * dpi / 203);
       const bytesPerLine = Math.ceil(width / 8);
 
-      // Create off-screen container
+      // Create hidden container (visible to renderer, invisible to user)
       const container = document.createElement("div");
-      container.style.position = "absolute";
-      container.style.left = "-9999px";
+      container.style.position = "fixed";
       container.style.top = "0";
+      container.style.left = "0";
       container.style.width = width + "px";
+      container.style.height = height + "px";
       container.style.background = "white";
       container.style.fontFamily = "sans-serif";
       container.style.fontSize = "10px";
       container.style.padding = "4px";
+      container.style.opacity = "0";
+      container.style.pointerEvents = "none";
+      container.style.zIndex = "-1";
       container.innerHTML = htmlContent;
       document.body.appendChild(container);
+
+      // Force reflow so the browser knows the dimensions
+      container.offsetHeight;
 
       return html2canvas(container, {
         width,
@@ -125,10 +132,20 @@
         backgroundColor: "#ffffff",
         scale: 1,
       }).then(canvas => {
+        // Debug: log canvas dimensions so we know what we got
+        console.log("html2canvas canvas size: " + canvas.width + "x" + canvas.height);
         document.body.removeChild(container);
         const ctx = canvas.getContext("2d");
-        const imgData = ctx.getImageData(0, 0, width, height);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const pixels = imgData.data;
+        const actualWidth = canvas.width;
+        const actualHeight = canvas.height;
+
+        // Pad to target dimensions if html2canvas produced a smaller canvas
+        const paddedPixels = new Uint8ClampedArray(actualWidth * actualHeight * 4);
+        for (let i = 0; i < pixels.length; i++) {
+          paddedPixels[i] = pixels[i];
+        }
 
         // Build hex string: each byte = 8 pixels, MSB-first
         // black pixel (luminance <= 128) = 1 (print), white = 0 (no print)
@@ -137,15 +154,20 @@
           for (let b = 0; b < bytesPerLine; b++) {
             let byte = 0;
             for (let bit = 0; bit < 8; bit++) {
-              const pxIdx = (y * width + b * 8 + bit) * 4;
-              const r = pixels[pxIdx], g = pixels[pxIdx + 1], bl = pixels[pxIdx + 2];
-              const luminance = 0.299 * r + 0.587 * g + 0.114 * bl;
-              if (luminance <= 128) byte |= (1 << (7 - bit));
+              const pxX = b * 8 + bit;
+              const pxY = y;
+              if (pxX < actualWidth && pxY < actualHeight) {
+                const pxIdx = (pxY * actualWidth + pxX) * 4;
+                const r = paddedPixels[pxIdx], g = paddedPixels[pxIdx + 1], bl = paddedPixels[pxIdx + 2];
+                const luminance = 0.299 * r + 0.587 * g + 0.114 * bl;
+                if (luminance <= 128) byte |= (1 << (7 - bit));
+              }
+              // pixels beyond canvas bounds stay 0 (white)
             }
             hex += byte.toString(16).padStart(2, "0").toUpperCase();
           }
         }
-        return `^XA^CI28^GFA,${width},${height},${bytesPerLine},${hex}^FS^XZ`;
+        return `^XA^CI28^GFA,${width * height},${width},${bytesPerLine},${hex}^FS^XZ`;
       });
     }
 
