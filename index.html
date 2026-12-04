@@ -688,6 +688,12 @@
 
     const SVC = "38eb4a80-c570-11e3-9507-0002a5d5c51b";
     const TX = "38eb4a82-c570-11e3-9507-0002a5d5c51b";
+    const TEST_ZPL = `^XA
+^PW384
+^LL262
+^FO0,0^GB384,262,4^FS
+^FO20,30^A0N,40,40^FDPM-pal test^FS
+^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
       const dev = await navigator.bluetooth.requestDevice({
