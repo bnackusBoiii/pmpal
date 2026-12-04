@@ -88,7 +88,7 @@
 ^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
-      const CHUNK = 200;
+      const CHUNK = 400;
       const dev = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true, optionalServices: [SVC]
       });
