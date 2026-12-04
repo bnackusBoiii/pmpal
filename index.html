@@ -88,14 +88,15 @@
 ^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
+      const CHUNK = 200;
       const dev = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true, optionalServices: [SVC]
       });
       const server = await dev.gatt.connect();
       const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
       const bytes = new TextEncoder().encode(zpl);
-      for (let i = 0; i < bytes.length; i += 20)           // small chunks to be safe
-        await ch.writeValueWithResponse(bytes.slice(i, i + 20));
+      for (let i = 0; i < bytes.length; i += CHUNK)           // small chunks to be safe
+        await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
       dev.gatt.disconnect();
     }
 
