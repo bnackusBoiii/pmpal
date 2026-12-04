@@ -686,6 +686,21 @@
       history.pushState({ app: true }, "");
     });
 
+    const SVC = "38eb4a80-c570-11e3-9507-0002a5d5c51b";
+    const TX = "38eb4a82-c570-11e3-9507-0002a5d5c51b";
+
+    async function printZpl(zpl) {              // must run from a button tap
+      const dev = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true, optionalServices: [SVC]
+      });
+      const server = await dev.gatt.connect();
+      const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
+      const bytes = new TextEncoder().encode(zpl);
+      for (let i = 0; i < bytes.length; i += 20)           // small chunks to be safe
+        await ch.writeValueWithResponse(bytes.slice(i, i + 20));
+      dev.gatt.disconnect();
+    }
+
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
     const intervals = { quarterly: 3, semiannual: 6, annual: 12, biennial: 24 };
@@ -863,42 +878,42 @@
       }
     }
 
-function buildCloseoutXLSX(list) {
-  const cols = ["E NUMBER", "WORKER NUMBER", "TIME TO COMPLETE", "DATE DONE", "CLOSE MESSAGE", "EQUIPMENT USED"];
+    function buildCloseoutXLSX(list) {
+      const cols = ["E NUMBER", "WORKER NUMBER", "TIME TO COMPLETE", "DATE DONE", "CLOSE MESSAGE", "EQUIPMENT USED"];
 
-  // local-time YYYY-MM-DD (toISOString would push late-day PMs to the next date)
-  const p2 = n => String(n).padStart(2, "0");
-  const fmtDate = v => {
-    const d = new Date(v);
-    return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-  };
+      // local-time YYYY-MM-DD (toISOString would push late-day PMs to the next date)
+      const p2 = n => String(n).padStart(2, "0");
+      const fmtDate = v => {
+        const d = new Date(v);
+        return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+      };
 
-  // one lookup up front instead of scanning 25k assets per tool
-  const byId = new Map(all.map(a => [a.id, a]));
-  const toolLabel = id => {
-    const desc = byId.get(id)?.description;
-    return desc ? `${id} ${desc}` : id;   // "E25252 TACHOMETER"
-  };
+      // one lookup up front instead of scanning 25k assets per tool
+      const byId = new Map(all.map(a => [a.id, a]));
+      const toolLabel = id => {
+        const desc = byId.get(id)?.description;
+        return desc ? `${id} ${desc}` : id;   // "E25252 TACHOMETER"
+      };
 
-  const rows = list.map(r => ({
-    "E NUMBER": r.assetId,
-    "WORKER NUMBER": /^\d+$/.test(r.techId || "") ? Number(r.techId) : (r.techId ?? ""),
-    "TIME TO COMPLETE": r.hours ?? "",
-    "DATE DONE": fmtDate(r.date),
-    "CLOSE MESSAGE": recordText(r),
-    "EQUIPMENT USED": (r.toolsUsed || []).map(toolLabel).join(", ")
-  }));
+      const rows = list.map(r => ({
+        "E NUMBER": r.assetId,
+        "WORKER NUMBER": /^\d+$/.test(r.techId || "") ? Number(r.techId) : (r.techId ?? ""),
+        "TIME TO COMPLETE": r.hours ?? "",
+        "DATE DONE": fmtDate(r.date),
+        "CLOSE MESSAGE": recordText(r),
+        "EQUIPMENT USED": (r.toolsUsed || []).map(toolLabel).join(", ")
+      }));
 
-  const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
-  ws["!cols"] = [{ wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 100 }, { wch: 30 }];
+      const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
+      ws["!cols"] = [{ wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 100 }, { wch: 30 }];
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
 
-  const bytes = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-  return new File([bytes], `closeout-${new Date().toISOString().slice(0, 10)}.xlsx`,
-    { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-}
+      const bytes = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      return new File([bytes], `closeout-${new Date().toISOString().slice(0, 10)}.xlsx`,
+        { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    }
     async function reimportAssets(file) {
       try {
         const rows = parseAssetCSV(await file.text());
@@ -918,14 +933,14 @@ function buildCloseoutXLSX(list) {
     }
 
     function parseAssetCSV(text) {
-  return parseCSV(text).slice(1)   // skip header
-    .map(([id, description, location]) => ({
-      id: (id || "").trim(),
-      description: (description || "").trim(),
-      location: (location || "").trim()
-    }))
-    .filter(r => r.id);
-}
+      return parseCSV(text).slice(1)   // skip header
+        .map(([id, description, location]) => ({
+          id: (id || "").trim(),
+          description: (description || "").trim(),
+          location: (location || "").trim()
+        }))
+        .filter(r => r.id);
+    }
 
     async function importStatic(file) {
       try {
@@ -1844,6 +1859,7 @@ function buildCloseoutXLSX(list) {
     <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
     <button id="clearPhotosProcs" class="danger">Delete photos + procedures (testing)</button>
     <button id="procList">Procedures</button>
+    <button id="testPrint">Test print (Bluetooth)</button>
     `;
 
       document.getElementById("procList").onclick = showProcList;
@@ -1883,6 +1899,16 @@ function buildCloseoutXLSX(list) {
 
       document.getElementById("recordsBtn").onclick = () =>
         showRecordsScreen().catch(err => alert("Records: " + err));
+
+      document.getElementById("testPrint").onclick = async () => {
+        try {
+          await printZpl(TEST_ZPL);
+          toast("Sent to printer");
+        } catch (err) {
+          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;  // closed the picker
+          alert(err.name + ": " + err.message);
+        }
+      };
     }
 
     async function showToolPicker(asset, toolsUsed, onDone) {
