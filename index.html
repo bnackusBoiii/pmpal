@@ -47,6 +47,7 @@
 
     const SVC = "38eb4a80-c570-11e3-9507-0002a5d5c51b";
     const TX = "38eb4a82-c570-11e3-9507-0002a5d5c51b";
+    const CHUNK = 400;
     const TEST_ZPL = `^XA
 ^CI28^PW384^LL254^LH0,0
 
@@ -80,7 +81,6 @@
 ^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
-      const CHUNK = 400;
       const dev = await navigator.bluetooth.requestDevice({
         acceptAllDevices: true, optionalServices: [SVC]
       });
@@ -629,6 +629,7 @@
           const store = db.createObjectStore("labels", { autoIncrement: true });
           store.createIndex("byProcedureId", "procedureId");
         }
+        if (oldVersion < 7) db.createObjectStore("printers", { keyPath: "id" });
       }
     });
 
@@ -1305,6 +1306,11 @@
     <button id="clearPhotosProcs" class="danger">Delete photos + procedures (testing)</button>
     <button id="procList">Procedures</button>
     <button id="testPrint">Test print (Bluetooth)</button>
+    <hr>
+    <h3>Printer</h3>
+    <button id="pairPrinter">Pair printer</button>
+    <button id="printBtn">Print</button>
+    <div id="printerList"></div>
     `;
 
       document.getElementById("procList").onclick = showProcList;
@@ -1366,6 +1372,71 @@
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;  // closed the picker
+          alert(err.name + ": " + err.message);
+        }
+      };
+
+      // remembered printers
+      async function drawPrinters() {
+        const db = await dbPromise;
+        const printers = await db.getAll("printers");
+        const box = document.getElementById("printerList");
+        if (!printers.length) {
+          box.innerHTML = `<span class="hint">No paired printers</span>`;
+        } else {
+          box.innerHTML = printers.map(p =>
+            `<div class="labelItem"><span class="chip">${esc(p.name)} <b data-prm="${p.id}">✕</b></span></div>`
+          ).join("");
+        }
+      }
+      drawPrinters();
+
+      document.getElementById("printerList").onclick = async e => {
+        const b = e.target.closest("[data-prm]");
+        if (b) {
+          if (!confirm("Remove this printer?")) return;
+          const db = await dbPromise;
+          await db.delete("printers", b.dataset.prm);
+          toast("Printer removed");
+          drawPrinters();
+        }
+      };
+
+      document.getElementById("pairPrinter").onclick = async () => {
+        const dev = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true, optionalServices: [SVC]
+        });
+        const name = dev.name || "Unknown printer";
+        const db = await dbPromise;
+        const id = crypto.randomUUID();
+        await db.put("printers", { id, name, address: dev.bluetoothAddress || "" });
+        toast(`Paired: ${name}`);
+        drawPrinters();
+      };
+
+      document.getElementById("printBtn").onclick = async () => {
+        const db = await dbPromise;
+        const printers = await db.getAll("printers");
+        if (!printers.length) {
+          toast("No paired printers. Pair one first.", true);
+          return;
+        }
+        const p = printers[0];
+        try {
+          toast("Printing...");
+          const dev = await navigator.bluetooth.requestDevice({
+            filters: [{ name: p.name }], optionalServices: [SVC]
+          });
+          const server = await dev.gatt.connect();
+          const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
+          const bytes = new TextEncoder().encode(TEST_ZPL);
+          for (let i = 0; i < bytes.length; i += CHUNK) {
+            await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
+          }
+          dev.gatt.disconnect();
+          toast("Sent to printer");
+        } catch (err) {
+          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
           alert(err.name + ": " + err.message);
         }
       };
