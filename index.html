@@ -81,9 +81,28 @@
 ^XZ`;
 
     async function printZpl(zpl) {              // must run from a button tap
-      const dev = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true, optionalServices: [SVC]
-      });
+      const db = await dbPromise;
+      const printers = await db.getAll("printers");
+      let dev;
+      if (printers.length) {
+        const p = printers[0];
+        try {
+          dev = await navigator.bluetooth.requestDevice({
+            filters: [{ name: p.name, services: [SVC] }],
+            optionalServices: [SVC]
+          });
+        } catch {
+          // name filter didn't narrow — fall back to service-only
+          dev = await navigator.bluetooth.requestDevice({
+            filters: [{ services: [SVC] }],
+            optionalServices: [SVC]
+          });
+        }
+      } else {
+        dev = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true, optionalServices: [SVC]
+        });
+      }
       const server = await dev.gatt.connect();
       const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
       const bytes = new TextEncoder().encode(zpl);
@@ -1398,10 +1417,11 @@
         const printers = await db.getAll("printers");
         if (!printers.length) { toast("No printer paired", true); return; }
         const p = printers[0];
-        toast(`Pick: ${p.name}`);
         try {
+          // name + service filter — should narrow to just your printer
           const dev = await navigator.bluetooth.requestDevice({
-            filters: [{ name: p.name }], optionalServices: [SVC]
+            filters: [{ name: p.name, services: [SVC] }],
+            optionalServices: [SVC]
           });
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
@@ -1413,7 +1433,7 @@
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) {
-            toast("Filter didn't match — pick your printer from the list.", true);
+            // fallback: service-only filter, then name check
             const dev = await navigator.bluetooth.requestDevice({
               acceptAllDevices: true, optionalServices: [SVC]
             });
@@ -1449,7 +1469,7 @@
 
       document.getElementById("pairPrinter").onclick = async () => {
         const dev = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true, optionalServices: [SVC]
+          filters: [{ services: [SVC] }], optionalServices: [SVC]
         });
         const name = dev.name || "Unknown printer";
         const db = await dbPromise;
