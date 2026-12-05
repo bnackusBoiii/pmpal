@@ -1052,6 +1052,7 @@
 
             toast("PM saved ✓");
             showAssetScreen(asset);
+            showLabelPrompt(asset, proc);
           }
         } catch (err) {
           alert(err);
@@ -1531,14 +1532,71 @@
         if (await db.count("assets") === 0) showImportScreen();
         else showHomeScreen();
 
-        await loadProcs()
-
       } catch (err) {
         app.innerHTML = "<pre>" + err + "</pre>";
       }
+    }
 
+    async function showLabelPrompt(asset, proc) {
+      const db = await dbPromise;
 
+      // gather labels: procedure-specific + default fallback
+      const procKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", proc.id);
+      const procVals = await db.getAllFromIndex("labels", "byProcedureId", proc.id);
 
+      const defaultKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", "__default__");
+      const defaultVals = await db.getAllFromIndex("labels", "byProcedureId", "__default__");
+
+      const labels = [];
+      procKeys.forEach((k, i) => labels.push({ key: k, name: procVals[i].labelName, content: procVals[i].content }));
+      defaultKeys.forEach((k, i) => labels.push({ key: k, name: defaultVals[i].labelName, content: defaultVals[i].content }));
+
+      if (!labels.length) return;   // nothing to print
+
+      const ov = document.createElement("div");
+      ov.className = "overlay";
+      ov.innerHTML = `
+    <div class="modal">
+      <p><b>Labels ready</b></p>
+      <div id="labelList">
+        ${labels.map((l, i) => `<div class="labelItem"><span class="chip">${esc(l.name)} <b data-lprint="${i}">Print</b></span></div>`).join("")}
+      </div>
+      <button id="mPrintAll" ${labels.length > 1 ? "" : 'class="gray"'}>Print all</button>
+      <button id="mDone" class="gray">Done</button>
+    </div>`;
+      document.body.appendChild(ov);
+
+      ov.querySelector("#mDone").onclick = () => ov.remove();
+
+      ov.querySelectorAll("[data-lprint]").forEach(b => {
+        b.onclick = async () => {
+          const l = labels[+b.dataset.lprint];
+          try {
+            toast("Printing...");
+            await printZpl(l.content);
+            toast("Sent to printer");
+          } catch (err) {
+            if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+            toast("Print failed", true);
+          }
+        };
+      });
+
+      if (labels.length > 1) {
+        ov.querySelector("#mPrintAll").onclick = async () => {
+          for (const l of labels) {
+            try {
+              toast("Printing...");
+              await printZpl(l.content);
+              toast("Sent to printer");
+            } catch (err) {
+              if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+              toast("Print failed", true);
+            }
+          }
+          ov.remove();
+        };
+      }
     }
 
     boot();
