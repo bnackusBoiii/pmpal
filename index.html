@@ -939,6 +939,7 @@
           <input id="hours" type="number" inputmode="decimal" step="0.25" min="0"
           value="${existing?.hours ?? proc.defaultHours ?? ""}">
         </label>
+        ${existing ? `<button id="reprint">Reprint labels</button>` : ""}
         <button id="finish">Finish</button>`;
 
       app.querySelectorAll("textarea.grow").forEach(t => {
@@ -975,6 +976,9 @@
           );
         };
       };
+
+      const reprintBtn = document.getElementById("reprint");
+      if (reprintBtn) reprintBtn.onclick = () => showLabelPrompt(asset, proc);
 
       document.getElementById("finish").onclick = async () => {
         const values = {};
@@ -1559,7 +1563,7 @@
     <div class="modal">
       <p><b>Labels ready</b></p>
       <div id="labelList">
-        ${labels.map((l, i) => `<div class="labelItem"><span class="chip">${esc(l.name)} <b data-lprint="${i}">Print</b></span></div>`).join("")}
+        ${labels.map((l, i) => `<button data-lprint="${i}">${esc(l.name)}</button>`).join("")}
       </div>
       <button id="mPrintAll" ${labels.length > 1 ? "" : 'class="gray"'}>Print all</button>
       <button id="mDone" class="gray">Done</button>
