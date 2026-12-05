@@ -1385,11 +1385,38 @@
           box.innerHTML = `<span class="hint">No paired printers</span>`;
         } else {
           box.innerHTML = printers.map(p =>
-            `<div class="labelItem"><span class="chip">${esc(p.name)} <b data-prm="${p.id}">✕</b></span></div>`
+            `<div class="labelItem"><span class="chip">${esc(p.name)} <b data-prm="${p.id}">✕</b></span> <label class="fileBtn" style="font-size:12px">Print <input type="file" accept="" id="pp_${p.id}" hidden></label></div>`
           ).join("");
         }
       }
       drawPrinters();
+
+      async function printToPrinter(id) {
+        const db = await dbPromise;
+        const p = await db.get("printers", id);
+        if (!p) { toast("Printer not found", true); return; }
+        toast(`Pick: ${p.name}`);
+        try {
+          const dev = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true, optionalServices: [SVC]
+          });
+          if (dev.name !== p.name && !dev.name.includes(p.name)) {
+            toast("Wrong device — pick the remembered one.", true);
+            return;
+          }
+          const server = await dev.gatt.connect();
+          const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
+          const bytes = new TextEncoder().encode(TEST_ZPL);
+          for (let i = 0; i < bytes.length; i += CHUNK) {
+            await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
+          }
+          dev.gatt.disconnect();
+          toast("Sent to printer");
+        } catch (err) {
+          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+          alert(err.name + ": " + err.message);
+        }
+      }
 
       document.getElementById("printerList").onclick = async e => {
         const b = e.target.closest("[data-prm]");
@@ -1399,6 +1426,11 @@
           await db.delete("printers", b.dataset.prm);
           toast("Printer removed");
           drawPrinters();
+          return;
+        }
+        const pp = e.target.closest("[id^=pp_]");
+        if (pp) {
+          await printToPrinter(pp.id.replace("pp_", ""));
         }
       };
 
@@ -1421,28 +1453,7 @@
           toast("No paired printers. Pair one first.", true);
           return;
         }
-        const p = printers[0];
-        toast(`Printing to ${p.name}...`);
-        try {
-          const dev = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true, optionalServices: [SVC]
-          });
-          if (dev.name !== p.name && !dev.name.includes(p.name)) {
-            toast("Wrong device selected. Try again.", true);
-            return;
-          }
-          const server = await dev.gatt.connect();
-          const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
-          const bytes = new TextEncoder().encode(TEST_ZPL);
-          for (let i = 0; i < bytes.length; i += CHUNK) {
-            await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
-          }
-          dev.gatt.disconnect();
-          toast("Sent to printer");
-        } catch (err) {
-          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
-          alert(err.name + ": " + err.message);
-        }
+        await printToPrinter(printers[0].id);
       };
     }
 
