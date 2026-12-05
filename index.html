@@ -86,9 +86,9 @@
       let dev;
       if (printers.length) {
         const p = printers[0];
-        // service-only filter — the pair button uses this and it works
+        // name filter — matches the tools page print button
         dev = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [SVC] }],
+          filters: [{ name: p.name }],
           optionalServices: [SVC]
         });
       } else {
