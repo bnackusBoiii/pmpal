@@ -618,7 +618,7 @@
     //  ██████╔╝██║  ██║   ██║   ██║  ██║██████╔╝██║  ██║███████║███████╗
     //  ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝
 
-    const dbPromise = idb.openDB("pmpal", 6, {
+    const dbPromise = idb.openDB("pmpal", 7, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) db.createObjectStore("assets", { keyPath: "id" });
         if (oldVersion < 2) db.createObjectStore("records", { autoIncrement: true });
@@ -1422,11 +1422,15 @@
           return;
         }
         const p = printers[0];
+        toast(`Printing to ${p.name}...`);
         try {
-          toast("Printing...");
           const dev = await navigator.bluetooth.requestDevice({
-            filters: [{ name: p.name }], optionalServices: [SVC]
+            acceptAllDevices: true, optionalServices: [SVC]
           });
+          if (dev.name !== p.name && !dev.name.includes(p.name)) {
+            toast("Wrong device selected. Try again.", true);
+            return;
+          }
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
           const bytes = new TextEncoder().encode(TEST_ZPL);
