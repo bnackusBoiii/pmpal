@@ -1417,11 +1417,10 @@
         const printers = await db.getAll("printers");
         if (!printers.length) { toast("No printer paired", true); return; }
         const p = printers[0];
+        toast(`Pick: ${p.name}`);
         try {
-          // name + service filter — should narrow to just your printer
           const dev = await navigator.bluetooth.requestDevice({
-            filters: [{ name: p.name, services: [SVC] }],
-            optionalServices: [SVC]
+            filters: [{ name: p.name, services: [SVC] }], optionalServices: [SVC]
           });
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
@@ -1433,7 +1432,7 @@
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) {
-            // fallback: service-only filter, then name check
+            toast("Filter didn't match — pick your printer from the list.", true);
             const dev = await navigator.bluetooth.requestDevice({
               acceptAllDevices: true, optionalServices: [SVC]
             });
@@ -1469,7 +1468,7 @@
 
       document.getElementById("pairPrinter").onclick = async () => {
         const dev = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [SVC] }], optionalServices: [SVC]
+          acceptAllDevices: true, optionalServices: [SVC]
         });
         const name = dev.name || "Unknown printer";
         const db = await dbPromise;
