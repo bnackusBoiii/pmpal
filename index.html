@@ -86,18 +86,11 @@
       let dev;
       if (printers.length) {
         const p = printers[0];
-        try {
-          dev = await navigator.bluetooth.requestDevice({
-            filters: [{ name: p.name, services: [SVC] }],
-            optionalServices: [SVC]
-          });
-        } catch {
-          // name filter didn't narrow — fall back to service-only
-          dev = await navigator.bluetooth.requestDevice({
-            filters: [{ services: [SVC] }],
-            optionalServices: [SVC]
-          });
-        }
+        // service-only filter — the pair button uses this and it works
+        dev = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SVC] }],
+          optionalServices: [SVC]
+        });
       } else {
         dev = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true, optionalServices: [SVC]
@@ -1420,7 +1413,7 @@
         toast(`Pick: ${p.name}`);
         try {
           const dev = await navigator.bluetooth.requestDevice({
-            filters: [{ name: p.name, services: [SVC] }], optionalServices: [SVC]
+            filters: [{ services: [SVC] }], optionalServices: [SVC]
           });
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
@@ -1431,26 +1424,8 @@
           dev.gatt.disconnect();
           toast("Sent to printer");
         } catch (err) {
-          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) {
-            toast("Filter didn't match — pick your printer from the list.", true);
-            const dev = await navigator.bluetooth.requestDevice({
-              acceptAllDevices: true, optionalServices: [SVC]
-            });
-            if (dev.name !== p.name && !dev.name.includes(p.name)) {
-              toast("Wrong device — pick the remembered one.", true);
-              return;
-            }
-            const server = await dev.gatt.connect();
-            const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
-            const bytes = new TextEncoder().encode(TEST_ZPL);
-            for (let i = 0; i < bytes.length; i += CHUNK) {
-              await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
-            }
-            dev.gatt.disconnect();
-            toast("Sent to printer");
-          } else {
-            alert(err.name + ": " + err.message);
-          }
+          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+          alert(err.name + ": " + err.message);
         }
       }
 
@@ -1468,7 +1443,7 @@
 
       document.getElementById("pairPrinter").onclick = async () => {
         const dev = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true, optionalServices: [SVC]
+          filters: [{ services: [SVC] }], optionalServices: [SVC]
         });
         const name = dev.name || "Unknown printer";
         const db = await dbPromise;
