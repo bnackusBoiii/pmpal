@@ -1443,7 +1443,7 @@
 
       document.getElementById("pairPrinter").onclick = async () => {
         const dev = await navigator.bluetooth.requestDevice({
-          filters: [{ services: [SVC] }], optionalServices: [SVC]
+          acceptAllDevices: true, optionalServices: [SVC]
         });
         const name = dev.name || "Unknown printer";
         const db = await dbPromise;
