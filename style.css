@@ -486,6 +486,19 @@ textarea.lbl {
   cursor: pointer;
 }
 
+#labelList {
+  margin: 8px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.labelItem {
+  display: flex;
+  align-items: center;
+}
+
 .picker {
   position: fixed;
   inset: 0;

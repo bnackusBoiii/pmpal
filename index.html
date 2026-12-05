@@ -20,7 +20,7 @@
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
   <script>
     window.onerror = (msg, src, line) => {
       document.body.innerHTML = "<pre>" + msg + " (line " + line + ")</pre>";
@@ -48,42 +48,34 @@
     const SVC = "38eb4a80-c570-11e3-9507-0002a5d5c51b";
     const TX = "38eb4a82-c570-11e3-9507-0002a5d5c51b";
     const TEST_ZPL = `^XA
-^CI28
-^PW384
-^LL254
-^LH0,0
-^FX frame and footer bar
+^CI28^PW384^LL254^LH0,0
+
+^FO10,15^GFA,190,190,5,,J03C,I067F8,003E7F3,007CFF38,01FCFE7E,03F9FEFF,07FBFCFF8,07F3F9FF8,0FE7F9FFC,1FE7F3FDE,1FCFF3F8E,3FCFE7F0F,3F9FCFF07,3F3FCFE07,7F3F9FE0787E7F9FC0387E7F3FC0387CFF3F80387CFE7F003879FCFF003873FCFF003873F9KF867F9KF,27F3KF,0FF7F800F,1FE7FI0E,1FCFF001E,0FCFE001C,0F9FE003C,079FC0078,033F801F,007F803E,007F,:001E,I02,,^FS
+
 ^FO0,5^GB384,244,5,B,1^FS
 ^FO5,205^GB374,40,40,B,0^FS
-^FO5,214^FB374,1,0,C^A0N,22,18^FR^FDPM SAFETY INSPECTION TAG^FS
-^FX header left (logo placeholder circle)
-^FO14,16^GE38,38,38,B^FS
-^FO57,16^A0N,17,14^FDALBANY MED^FS
-^FO57,33^A0N,15,12^FDHealth System^FS
+^FO5,220^FB374,1,0,C^A0N,22,23^FR^FDPM SAFETY INSPECTION TAG^FS
+^FO57,14^A0N,17,18^FDALBANY MED^FS
+^FO57,32^A0N,15,17^FDHealth System^FS
 ^FO57,52^GB114,1,1^FS
-^FO57,56^A0N,14,8^FDALBANY MEDICAL CENTER^FS
-^FX header right
-^FO230,15^FB142,1,0,C^A0N,17,14^FDClinical^FS
-^FO230,33^FB142,1,0,C^A0N,17,14^FDEngineering^FS
-^FO230,51^FB142,1,0,C^A0N,17,12^FD518 262-3228^FS
-^FX inspection passed (double strike for bold) and underline
-^FO14,76^A0N,19,13^FDINSPECTION PASSED^FS
-^FO15,76^A0N,19,13^FDINSPECTION PASSED^FS
-^FO14,95^GB205,2,2^FS
-^FX cycle letters, ring around the active one
-^FO14,102^A0N,15,12^FDExpires:^FS
-^FO102,102^A0N,15,13^FDQ^FS
-^FO116,102^A0N,15,13^FD/^FS
-^FO130,102^A0N,15,13^FDS^FS
-^FO144,102^A0N,15,13^FD/^FS
-^FO158,102^A0N,15,13^FDA^FS
-^FO172,102^A0N,15,13^FD/^FS
-^FO186,102^A0N,15,13^FDB^FS
-^FO150,99^GE26,22,2,B^FS
-^FX date and technician
-^FO11,120^A0N,52,34^FD12/1/27^FS
-^FO13,176^A0N,22,16^FDTechnician: 204^FS
-^FX color block placeholder (outline only)
+^FO57,56^A0N,14,13^FDALBANY MEDICAL CENTER^FS
+^FO230,20^FB142,1,0,C^A0N,17,18^FDClinical^FS
+^FO230,35^FB142,1,0,C^A0N,17,18^FDEngineering^FS
+^FO230,55^FB142,1,0,C^A0N,17,16^FD518 262-3228^FS
+^FO14,80^A0N,19,21^FDINSPECTION PASSED^FS
+^FO14,100^GB190,2,2^FS
+^FO14,110^A0N,15,17^FDExpires:^FS
+^FO71,110^A0N,15,17^FD(^FS
+^FO84,110^A0N,15,17^FDQ^FS
+^FO104,110^A0N,15,17^FD/^FS
+^FO118,110^A0N,15,17^FDS^FS
+^FO138,110^A0N,15,17^FD/^FS
+^FO152,110^A0N,15,17^FDA^FS
+^FO172,110^A0N,15,17^FD/^FS
+^FO186,110^A0N,15,17^FDB^FS
+^FO199,110^A0N,15,17^FD)^FS
+^FO11,130^A0N,54,60^FD12/1/27^FS
+^FO13,180^A0N,22,21^FDTechnician: 204^FS
 ^FO227,80^GB142,117,4,B,3^FS
 ^XZ`;
 
@@ -98,94 +90,6 @@
       for (let i = 0; i < bytes.length; i += CHUNK)           // small chunks to be safe
         await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
       dev.gatt.disconnect();
-    }
-
-    // ─── HTML → canvas → monochrome bitmap → ZPL ^GFA ───
-    async function htmlToBitmapZpl(htmlContent, opts = {}) {
-      const width = opts.width || 384;
-      const bytesPerLine = Math.ceil(width / 8);
-
-      const container = document.createElement("div");
-      container.style.cssText =
-        `position:fixed;left:0;top:0;z-index:-1;pointer-events:none;` +
-        `width:${width}px;margin:0;padding:0;box-sizing:border-box;background:#fff;`;
-      container.innerHTML = htmlContent;
-      document.body.appendChild(container);
-
-      try {
-        const height = Math.ceil(container.offsetHeight);   // measure the real height
-
-        const canvas = await html2canvas(container, {
-          width, height, scale: 1, backgroundColor: "#ffffff"
-        });
-
-        const px = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-        const rows = [];
-        let black = 0;
-
-        for (let y = 0; y < height; y++) {
-          for (let b = 0; b < bytesPerLine; b++) {
-            let byte = 0;
-            for (let bit = 0; bit < 8; bit++) {
-              const x = b * 8 + bit;
-              if (x < canvas.width && y < canvas.height) {
-                const i = (y * canvas.width + x) * 4;
-                const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-                if (lum <= 128) byte |= 1 << (7 - bit);
-              }
-            }
-            if (byte) black++;
-            rows.push(byte.toString(16).padStart(2, "0").toUpperCase());
-          }
-        }
-
-        toast(`${width}x${height}, ${black} black bytes`);   // delete once it prints
-
-        const total = bytesPerLine * height;
-        return `^XA^CI28^PW${width}^LL${height}^LH0,0^FO0,0^GFA,${total},${total},${bytesPerLine},${rows.join("")}^FS^XZ`;
-      } finally {
-        container.remove();
-      }
-    }
-
-    // ─── Test label HTML builder (replaces TEST_ZPL) ───
-    function buildTestLabelHtml(o = {}) {
-      const now = new Date();
-      const month = o.month ?? now.getMonth() + 1;
-      const yy = o.yy ?? String(now.getFullYear() + 1).slice(-2);
-      const cycle = o.cycle ?? "A";            // Q, S, A or B
-      const tech = o.tech ?? "204";
-
-      const T = (css, inner) =>
-        `<div style="position:absolute;white-space:nowrap;${css}">${inner}</div>`;
-
-      const letters = ["Q", "S", "A", "B"].map(c =>
-        `<span style="display:inline-block;box-sizing:border-box;width:19px;height:19px;` +
-        `line-height:15px;text-align:center;border-radius:50%;` +
-        (c === cycle ? "border:2px solid #000;font-weight:bold;" : "border:2px solid transparent;") +
-        `">${c}</span>`
-      ).join('<span style="margin:0 2px">/</span>');
-
-      return `
-<div style="width:384px;box-sizing:border-box;padding:5px 0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif">
- <div style="position:relative;width:384px;height:244px;box-sizing:border-box;border:4px solid #000;border-radius:15px;overflow:hidden">
-  <svg style="position:absolute;left:10px;top:8px" width="38" height="38" viewBox="0 0 38 38">
-    <circle cx="19" cy="19" r="18" fill="#000"/>
-    <path d="M6 26 Q18 6 34 14" stroke="#fff" stroke-width="3" fill="none"/>
-  </svg>
-  ${T("left:53px;top:8px;font:bold 15px/17px Georgia,serif", "ALBANY MED")}
-  ${T("left:53px;top:24px;font:bold 14px/15px Arial", "Health System")}
-  ${T("left:53px;top:43px;width:114px;height:1px;background:#000", "")}
-  ${T("left:53px;top:47px;font:bold 14px/15px Arial", "ALBANY MEDICAL CENTER")}
-  ${T("left:226px;top:6px;width:142px;text-align:center;font:16px/19px Arial", "Clinical<br>Engineering<br><i>518 262-3228</i>")}
-  ${T("left:10px;top:71px;font:bold 18px/20px Arial;text-decoration:underline", "INSPECTION PASSED")}
-  ${T("left:10px;top:93px;font:15px/19px Arial", "Expires: (" + letters + ")")}
-  ${T("left:8px;top:107px;font:56px/58px Arial", month + "/1/" + yy)}
-  ${T("left:13px;top:167px;font:20px/23px Arial", "Technician: " + tech)}
-  <div style="position:absolute;left:224px;top:71px;width:142px;height:117px;box-sizing:border-box;border:4px solid #000;border-radius:23px"></div>
-  ${T("left:0;right:0;bottom:0;height:38px;background:#000;color:#fff;text-align:center;font:bold 19px/38px Arial", "PM SAFETY INSPECTION TAG")}
- </div>
-</div>`;
     }
 
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -714,13 +618,17 @@
     //  ██████╔╝██║  ██║   ██║   ██║  ██║██████╔╝██║  ██║███████║███████╗
     //  ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝
 
-    const dbPromise = idb.openDB("pmpal", 5, {
+    const dbPromise = idb.openDB("pmpal", 6, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) db.createObjectStore("assets", { keyPath: "id" });
         if (oldVersion < 2) db.createObjectStore("records", { autoIncrement: true });
         if (oldVersion < 3) db.createObjectStore("procedures", { keyPath: "id" });
         if (oldVersion < 4) db.createObjectStore("assetData", { keyPath: "id" });
         if (oldVersion < 5) db.createObjectStore("photos");
+        if (oldVersion < 6) {
+          const store = db.createObjectStore("labels", { autoIncrement: true });
+          store.createIndex("byProcedureId", "procedureId");
+        }
       }
     });
 
@@ -1218,6 +1126,8 @@
               </div>
             </div>`).join("")}
           <button id="addStep">+ Add step</button>
+          <label class="fileBtn">Add label <input type="file" accept=".zpl,.txt" id="addLabel" hidden></label>
+          <div id="labelList"></div>
           <label class="field">Default time charge (hours)
             <input id="hours" type="number" inputmode="decimal" step="0.25" min="0" value="${p.defaultHours ?? ""}">
           </label>
@@ -1252,7 +1162,46 @@
           b.onclick = () => { syncTop(); p.steps.splice(+b.dataset.del, 1); draw(); };
         });
 
+        // load and display labels for this procedure
+        (async () => {
+          const db = await dbPromise;
+          const labels = await db.getAllFromIndex("labels", "byProcedureId", p.id);
+          const labelList = document.getElementById("labelList");
+          if (labels.length === 0) {
+            labelList.innerHTML = `<span class="hint">No labels uploaded yet</span>`;
+          } else {
+            labelList.innerHTML = labels.map(l => `
+              <div class="labelItem">
+                <span class="chip">${esc(l.labelName)} <b data-lrm="${l.key}">✕</b></span>
+              </div>`).join("");
+          }
+        })();
 
+        document.getElementById("addLabel").onchange = async e => {
+          const file = e.target.files[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const db = await dbPromise;
+            await db.put("labels", { procedureId: p.id, labelName: file.name, content: text });
+            toast("Label saved ✓");
+            draw(); // reload label list
+          } catch (err) {
+            toast("Save failed: " + err.message, true);
+          }
+          e.target.value = "";
+        };
+
+        app.onclick = async e => {
+          const b = e.target.closest("[data-lrm]");
+          if (b) {
+            if (!confirm("Delete this label?")) return;
+            const db = await dbPromise;
+            await db.delete("labels", +b.dataset.lrm);
+            toast("Label deleted");
+            draw();
+          }
+        };
 
 
         document.getElementById("addStep").onclick = () => {
@@ -1344,6 +1293,7 @@
     <button id="expImages">Export images (ZIP)</button>
     <label class="fileBtn">Import images (ZIP) <input type="file" accept=".zip" id="impPhotos" hidden></label>
     <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
+    <label class="fileBtn">Upload default PM label <input type="file" accept=".zpl,.txt" id="uploadDefaultLabel" hidden></label>
     <button id="clearPhotosProcs" class="danger">Delete photos + procedures (testing)</button>
     <button id="procList">Procedures</button>
     <button id="testPrint">Test print (Bluetooth)</button>
@@ -1384,14 +1334,27 @@
         reimportAssets(e.target.files[0]);
       };
 
+      document.getElementById("uploadDefaultLabel").onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const db = await dbPromise;
+          await db.put("labels", { procedureId: "__default__", labelName: file.name, content: text });
+          toast("Default PM label saved ✓");
+        } catch (err) {
+          toast("Save failed: " + err.message, true);
+        }
+        e.target.value = "";
+      };
+
       document.getElementById("recordsBtn").onclick = () =>
         showRecordsScreen().catch(err => alert("Records: " + err));
 
       document.getElementById("testPrint").onclick = async () => {
         try {
-          toast("Rendering...");
-          const zpl = await htmlToBitmapZpl(buildTestLabelHtml(), { height: 300 });
-          await printZpl(zpl);
+          toast("Printing...");
+          await printZpl(TEST_ZPL);
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;  // closed the picker
