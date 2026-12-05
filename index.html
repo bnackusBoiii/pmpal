@@ -1376,34 +1376,33 @@
         }
       };
 
-      // remembered printers
-      async function drawPrinters() {
+      // single remembered printer
+      async function drawPrinter() {
         const db = await dbPromise;
         const printers = await db.getAll("printers");
         const box = document.getElementById("printerList");
-        if (!printers.length) {
-          box.innerHTML = `<span class="hint">No paired printers</span>`;
+        const btn = document.getElementById("printBtn");
+        if (printers.length) {
+          const p = printers[0];
+          box.innerHTML = `<span class="chip">Paired: ${esc(p.name)}</span>`;
+          btn.style.display = "inline-block";
         } else {
-          box.innerHTML = printers.map(p =>
-            `<div class="labelItem"><span class="chip">${esc(p.name)} <b data-prm="${p.id}">✕</b></span> <label class="fileBtn" style="font-size:12px">Print <input type="file" accept="" id="pp_${p.id}" hidden></label></div>`
-          ).join("");
+          box.innerHTML = `<span class="hint">No printer paired</span>`;
+          btn.style.display = "none";
         }
       }
-      drawPrinters();
+      drawPrinter();
 
-      async function printToPrinter(id) {
+      async function printToPrinter() {
         const db = await dbPromise;
-        const p = await db.get("printers", id);
-        if (!p) { toast("Printer not found", true); return; }
+        const printers = await db.getAll("printers");
+        if (!printers.length) { toast("No printer paired", true); return; }
+        const p = printers[0];
         toast(`Pick: ${p.name}`);
         try {
           const dev = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true, optionalServices: [SVC]
+            filters: [{ name: p.name }], optionalServices: [SVC]
           });
-          if (dev.name !== p.name && !dev.name.includes(p.name)) {
-            toast("Wrong device — pick the remembered one.", true);
-            return;
-          }
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
           const bytes = new TextEncoder().encode(TEST_ZPL);
@@ -1413,8 +1412,26 @@
           dev.gatt.disconnect();
           toast("Sent to printer");
         } catch (err) {
-          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
-          alert(err.name + ": " + err.message);
+          if (err.name === "NotFoundError" && /cancel/i.test(err.message)) {
+            toast("Filter didn't match — pick your printer from the list.", true);
+            const dev = await navigator.bluetooth.requestDevice({
+              acceptAllDevices: true, optionalServices: [SVC]
+            });
+            if (dev.name !== p.name && !dev.name.includes(p.name)) {
+              toast("Wrong device — pick the remembered one.", true);
+              return;
+            }
+            const server = await dev.gatt.connect();
+            const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
+            const bytes = new TextEncoder().encode(TEST_ZPL);
+            for (let i = 0; i < bytes.length; i += CHUNK) {
+              await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
+            }
+            dev.gatt.disconnect();
+            toast("Sent to printer");
+          } else {
+            alert(err.name + ": " + err.message);
+          }
         }
       }
 
@@ -1425,12 +1442,8 @@
           const db = await dbPromise;
           await db.delete("printers", b.dataset.prm);
           toast("Printer removed");
-          drawPrinters();
+          drawPrinter();
           return;
-        }
-        const pp = e.target.closest("[id^=pp_]");
-        if (pp) {
-          await printToPrinter(pp.id.replace("pp_", ""));
         }
       };
 
@@ -1443,17 +1456,17 @@
         const id = crypto.randomUUID();
         await db.put("printers", { id, name, address: dev.bluetoothAddress || "" });
         toast(`Paired: ${name}`);
-        drawPrinters();
+        drawPrinter();
       };
 
       document.getElementById("printBtn").onclick = async () => {
         const db = await dbPromise;
         const printers = await db.getAll("printers");
         if (!printers.length) {
-          toast("No paired printers. Pair one first.", true);
+          toast("No printer paired. Pair one first.", true);
           return;
         }
-        await printToPrinter(printers[0].id);
+        await printToPrinter();
       };
     }
 
