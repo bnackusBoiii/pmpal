@@ -1166,33 +1166,25 @@
           const b = e.target.closest("[data-lrm]");
           if (b) {
             if (!confirm("Delete this label?")) return;
-            try {
-              const db = await dbPromise;
-              const key = +b.dataset.lrm;
-              console.log("deleting label key:", key);
-              await db.delete("labels", key);
-              console.log("delete succeeded");
-              toast("Label deleted");
-              draw();
-            } catch (err) {
-              console.error("delete failed:", err);
-              toast("Delete failed: " + err.message, true);
-            }
+            const db = await dbPromise;
+            await db.delete("labels", +b.dataset.lrm);
+            toast("Label deleted");
+            draw();
           }
         };
 
         // load and display labels for this procedure
         (async () => {
           const db = await dbPromise;
-          const labels = await db.getAllFromIndex("labels", "byProcedureId", p.id);
-          console.log("labels for proc:", labels);
+          const keys = await db.getAllKeysFromIndex("labels", "byProcedureId", p.id);
+          const values = await db.getAllFromIndex("labels", "byProcedureId", p.id);
           const labelList = document.getElementById("labelList");
-          if (labels.length === 0) {
+          if (keys.length === 0) {
             labelList.innerHTML = `<span class="hint">No labels uploaded yet</span>`;
           } else {
-            labelList.innerHTML = labels.map(l => `
+            labelList.innerHTML = keys.map((k, i) => `
               <div class="labelItem">
-                <span class="chip">${esc(l.labelName)} <b data-lrm="${l.key}">✕</b></span>
+                <span class="chip">${esc(values[i].labelName)} <b data-lrm="${k}">✕</b></span>
               </div>`).join("");
           }
         })();
