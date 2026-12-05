@@ -1162,15 +1162,16 @@
           b.onclick = () => { syncTop(); p.steps.splice(+b.dataset.del, 1); draw(); };
         });
 
-        app.querySelectorAll("[data-lrm]").forEach(b => {
-          b.onclick = async () => {
+        document.getElementById("labelList").onclick = async e => {
+          const b = e.target.closest("[data-lrm]");
+          if (b) {
             if (!confirm("Delete this label?")) return;
             const db = await dbPromise;
             await db.delete("labels", +b.dataset.lrm);
             toast("Label deleted");
             draw();
-          };
-        });
+          }
+        };
 
         // load and display labels for this procedure
         (async () => {
