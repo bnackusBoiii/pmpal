@@ -1413,7 +1413,7 @@
         toast(`Pick: ${p.name}`);
         try {
           const dev = await navigator.bluetooth.requestDevice({
-            filters: [{ services: [SVC] }], optionalServices: [SVC]
+            filters: [{ name: p.name }], optionalServices: [SVC]
           });
           const server = await dev.gatt.connect();
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
