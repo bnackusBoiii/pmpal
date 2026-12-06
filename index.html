@@ -1336,21 +1336,24 @@
       app.innerHTML = `
     <button id="back">← Back</button>
     <h2>Tools</h2>
+    <h3>Work</h3>
     <button id="recordsBtn">Records</button>
+    <button id="procList">Procedures</button>
+    <h3>Data</h3>
     <button id="expStatic">Export static data</button>
     <label class="fileBtn">Import static data <input type="file" accept=".csv" id="impStatic" hidden></label>
+    <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
     <button id="expImages">Export images (ZIP)</button>
     <label class="fileBtn">Import images (ZIP) <input type="file" accept=".zip" id="impPhotos" hidden></label>
-    <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
+    <h3>Labels</h3>
     <label class="fileBtn">Upload default PM label <input type="file" accept=".zpl,.txt" id="uploadDefaultLabel" hidden></label>
-    <button id="clearPhotosProcs" class="danger">Delete photos + procedures (testing)</button>
-    <button id="procList">Procedures</button>
-    <button id="testPrint">Test print (Bluetooth)</button>
-    <hr>
     <h3>Printer</h3>
+    <button id="testPrint">Test print</button>
     <button id="pairPrinter">Pair printer</button>
     <button id="printBtn">Print</button>
     <div id="printerList"></div>
+    <hr>
+    <button id="clearPhotosProcs" class="danger">Delete photos + procedures (testing)</button>
     `;
 
       document.getElementById("procList").onclick = showProcList;
