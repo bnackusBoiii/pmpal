@@ -549,10 +549,17 @@
       // Otherwise leave the block as-is (already commented, harmless to printer).
       zpl = zpl.replace(/\^FX\s*\{(\w+)\s*=\s*(\d+)\}\s*([\s\S]*?)\s*\^FX\s*\{\/\1\s*=\s*\2\}/g, (match, key, val) => {
         if (data[key] == +val) {
-          return match[3];  // keep content, strip ^FX wrappers
+          return match[3].split('\n').map(line => {
+            const m = line.match(/^\s*\^FX\s*\{([^}]+)\}\s*$/);
+            if (m) return '{' + m[1] + '}';  // tag-only line: remove entire ^FX so Pass 2 can replace
+            return line.replace(/^\s*\^FX/, '^');  // command line: keep ^ so it runs
+          }).join('\n');
         }
         return match;  // leave block as comments
       });
+
+      // Pre-pass: strip ^FX from standalone tag-only lines (outside blocks)
+      zpl = zpl.replace(/^\s*\^FX\s*\{([^}]+)\}\s*$/gm, '{$1}');
 
       // Pass 2: replace remaining {key} simple tags
       return zpl.replace(/\{(\w+)\}/g, (_, k) => {
