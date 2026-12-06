@@ -141,6 +141,8 @@
       toast("Scan stopped", false);
       scanner.cancel = true;
       if (scanner.stream) scanner.stream.getTracks().forEach(t => t.stop());
+      const readerDiv = document.getElementById("reader");
+      if (readerDiv) readerDiv.innerHTML = "";
       scanner = null;
       if (scanBtn) scanBtn.textContent = "Scan";
       scanBtn = null;
@@ -183,12 +185,15 @@
         toast("Scanner: requesting camera...", false);
         console.log("mediaDevices:", navigator.mediaDevices ? "yes" : "no");
 
+        const readerDiv = document.getElementById("reader");
+        if (readerDiv) readerDiv.innerHTML = "";
+
         const video = document.createElement("video");
         video.setAttribute("autoplay", "");
         video.setAttribute("muted", "");
         video.setAttribute("playsinline", "");
-        video.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:0;height:0;";
-        document.body.appendChild(video);
+        video.style.cssText = "width:100%;max-width:320px;display:block;margin:0 auto;border-radius:8px;object-fit:cover;";
+        if (readerDiv) readerDiv.appendChild(video);
 
         const canvas = document.createElement("canvas");
         canvas.width = 480;
