@@ -1394,6 +1394,7 @@
             const prevValues = data?.values || {};
             await patchAssetData(asset.id, { values: { ...prevValues, ...linked } });
 
+            const rec = { techId, date, procedure: proc.id, version: proc.version, values, hours, toolsUsed };
             toast("PM saved ✓");
             showAssetScreen(asset);
             showLabelPrompt(asset, proc, rec);
