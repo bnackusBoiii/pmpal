@@ -192,7 +192,7 @@
         video.setAttribute("autoplay", "");
         video.setAttribute("muted", "");
         video.setAttribute("playsinline", "");
-        video.style.cssText = "width:100%;max-width:320px;display:block;margin:0 auto;border-radius:8px;object-fit:cover;";
+        video.style.cssText = "width:100%;display:block;margin:0 auto;border-radius:8px;object-fit:cover;";
         if (readerDiv) readerDiv.appendChild(video);
 
         const canvas = document.createElement("canvas");
@@ -213,7 +213,7 @@
         await video.play();
         toast("Scanner: video playing", false);
         console.log("video readyState:", video.readyState);
-        video.style.transform = "scaleX(-1)";
+        video.style.transform = "";
 
         const s = { stream, video, canvas, ctx, cancel: false };
         scanner = s;
