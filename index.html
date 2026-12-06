@@ -620,7 +620,8 @@
     function addMonths(iso, months) {
       const d = new Date(iso);
       d.setMonth(d.getMonth() + months);
-      return d.toISOString().slice(0, 10);
+      d.setDate(1);
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
     }
 
     const norm = s => String(s || "").toUpperCase().replace(/,/g, " ").replace(/\s+/g, " ").trim();
@@ -1675,7 +1676,7 @@
         date: record?.date ? (() => { const d = new Date(record.date); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
         interval: proc.intervalMonths ?? 0,
         nextDue: record?.nextDue ? (() => { const d = new Date(record.nextDue); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
-        expireDate: record?.nextDue ? (() => { const d = new Date(addMonths(record.nextDue, 1)); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        expireDate: record?.nextDue ? (() => { const ds = addMonths(record.nextDue, 1); const [y,m] = ds.split("-").map(Number); const dt = new Date(y, m-1, 1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         ...saved,
         ...(record?.values || {}),
       };
