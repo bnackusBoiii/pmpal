@@ -141,14 +141,14 @@
       toast("Scan stopped", false);
       scanner.cancel = true;
       if (scanner.stream) scanner.stream.getTracks().forEach(t => t.stop());
-      const readerDiv = document.getElementById("reader");
+      const readerDiv = scanner?.video?.parentElement;
       if (readerDiv) readerDiv.innerHTML = "";
       scanner = null;
       if (scanBtn) scanBtn.textContent = "Scan";
       scanBtn = null;
     }
 
-    async function startScan(_, btn, onText) {
+    async function startScan(readerId, btn, onText) {
       scanBtn = btn;
       btn.textContent = "Cancel scan";
       try {
@@ -185,7 +185,7 @@
         toast("Scanner: requesting camera...", false);
         console.log("mediaDevices:", navigator.mediaDevices ? "yes" : "no");
 
-        const readerDiv = document.getElementById("reader");
+        const readerDiv = document.getElementById(readerId);
         if (readerDiv) readerDiv.innerHTML = "";
 
         const video = document.createElement("video");
@@ -196,8 +196,8 @@
         if (readerDiv) readerDiv.appendChild(video);
 
         const canvas = document.createElement("canvas");
-        canvas.width = 480;
-        canvas.height = 360;
+        canvas.width = 640;
+        canvas.height = 480;
         canvas.style.cssText = "display:none;";
         document.body.appendChild(canvas);
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -222,9 +222,9 @@
         function scanFrame() {
           if (s.cancel) return;
           frameCount++;
-          ctx.drawImage(video, 0, 0, 480, 360);
-          const frame = ctx.getImageData(0, 0, 480, 360);
-          ZXingWASM.readBarcodesFromImageData(frame, { formats: ["QRCode"], tryHarder: true }).then(results => {
+          ctx.drawImage(video, 0, 0, 640, 480);
+          const frame = ctx.getImageData(0, 0, 640, 480);
+          ZXingWASM.readBarcodesFromImageData({ data: frame.data, width: frame.width, height: frame.height }, { formats: ["QRCode"], tryHarder: true }).then(results => {
             console.log("frame", frameCount, "results:", results);
             if (results[0]?.text) {
               s.cancel = true;
