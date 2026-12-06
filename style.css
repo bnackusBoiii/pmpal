@@ -340,14 +340,13 @@ textarea.lbl {
 /* timer steps */
 .timerCard {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   gap: 8px;
   margin-top: 8px;
-  align-items: center;
 }
 
 .timerInput {
-  flex: 1;
+  width: 100%;
   margin: 0;
   box-sizing: border-box;
   font-size: 14px;
@@ -364,13 +363,14 @@ textarea.lbl {
   padding: 8px 0;
   font-size: 14px;
   border-radius: 8px;
-  border: 1px solid #e2e4e8;
-  background: #f6f7f9;
+  border: none;
+  background: #2563eb;
+  color: #fff;
   cursor: pointer;
 }
 
 .timerBtns button:hover {
-  background: #e8eaed;
+  background: #1d4ed8;
 }
 
 #finish {
