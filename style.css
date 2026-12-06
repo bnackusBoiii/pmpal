@@ -345,14 +345,6 @@ textarea.lbl {
   margin-top: 8px;
 }
 
-.timerInput {
-  width: 100%;
-  margin: 0;
-  box-sizing: border-box;
-  font-size: 14px;
-  padding: 6px 8px;
-}
-
 .timerBtns {
   display: flex;
   flex-direction: row;

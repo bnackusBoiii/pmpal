@@ -950,7 +950,7 @@
         const input =
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
-            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" class="timerInput" placeholder="xxh xxm xs"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
+            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
 
