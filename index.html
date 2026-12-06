@@ -1667,6 +1667,8 @@
       const db = await dbPromise;
 
       // build data map for tag resolution
+      const saved = (await db.get("assetData", asset.id))?.values || {};
+
       const data = {
         id: asset.id,
         tech: record?.techId ?? "",
@@ -1674,6 +1676,8 @@
         interval: proc.intervalMonths ?? 0,
         nextDue: record?.nextDue ? (() => { const d = new Date(record.nextDue); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
         expireDate: record?.nextDue ? (() => { const d = new Date(addMonths(record.nextDue, 1)); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        ...saved,
+        ...(record?.values || {}),
       };
 
       // gather labels: procedure-specific + default fallback
