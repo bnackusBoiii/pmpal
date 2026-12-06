@@ -542,6 +542,26 @@
       });
     }
 
+    function formatZpl(zpl, data) {
+      // Pass 1: resolve conditional blocks wrapped in ^FX
+      // ^FX {key=val} ... ^FX {/key=val}
+      // If data[key] == val, remove ^FX wrappers (uncomment content).
+      // Otherwise leave the block as-is (already commented, harmless to printer).
+      zpl = zpl.replace(/\^FX\s*\{(\w+)\s*=\s*(\d+)\}\s*([\s\S]*?)\s*\^FX\s*\{\/\1\s*=\s*\2\}/g, (match, key, val) => {
+        if (data[key] == +val) {
+          return match[3];  // keep content, strip ^FX wrappers
+        }
+        return match;  // leave block as comments
+      });
+
+      // Pass 2: replace remaining {key} simple tags
+      return zpl.replace(/\{(\w+)\}/g, (_, k) => {
+        const v = data[k];
+        return v === true ? "Pass" : v === false ? "Fail"
+          : String(v ?? "").replace(/\s*[\r\n]+\s*/g, " ");
+      });
+    }
+
     function recordText(r) {
       const proc = getProc(r.procedure);
       return formatRecord(proc?.exportTemplate || DEFAULT_TEMPLATE, r);
@@ -991,7 +1011,7 @@
       };
 
       const reprintBtn = document.getElementById("reprint");
-      if (reprintBtn) reprintBtn.onclick = () => showLabelPrompt(asset, proc);
+      if (reprintBtn) reprintBtn.onclick = () => showLabelPrompt(asset, proc, existing);
 
       document.getElementById("finish").onclick = async () => {
         const values = {};
@@ -1069,7 +1089,7 @@
 
             toast("PM saved ✓");
             showAssetScreen(asset);
-            showLabelPrompt(asset, proc);
+            showLabelPrompt(asset, proc, rec);
           }
         } catch (err) {
           alert(err);
@@ -1634,8 +1654,18 @@
       }
     }
 
-    async function showLabelPrompt(asset, proc) {
+    async function showLabelPrompt(asset, proc, record) {
       const db = await dbPromise;
+
+      // build data map for tag resolution
+      const data = {
+        id: record?.techId ?? "",
+        tech: record?.techId ?? "",
+        date: record?.date ? new Date(record.date).toISOString().split("T")[0] : "",
+        interval: proc.intervalMonths ?? 0,
+        nextDue: record?.nextDue ?? "",
+        expireDate: record?.nextDue ? addMonths(record.nextDue, 1) : "",
+      };
 
       // gather labels: procedure-specific + default fallback
       const procKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", proc.id);
@@ -1670,7 +1700,7 @@
           const l = labels[+b.dataset.lprint];
           try {
             toast("Printing...");
-            await printZpl(l.content);
+            await printZpl(formatZpl(l.content, data));
             toast("Sent to printer");
           } catch (err) {
             if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
@@ -1684,7 +1714,7 @@
           for (const l of labels) {
             try {
               toast("Printing...");
-              await printZpl(l.content);
+              await printZpl(formatZpl(l.content, data));
               toast("Sent to printer");
             } catch (err) {
               if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
