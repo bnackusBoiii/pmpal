@@ -1039,6 +1039,7 @@
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
             s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><input type="text" id="tr${i}" placeholder="Remind me in" style="font-size:12px;padding:4px 6px;margin-top:4px"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
+            s.kind === "time" ? `<div class="timeCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs" style="flex:1"><button id="tb${i}" class="bellBtn">🔔</button></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
 
@@ -1206,6 +1207,38 @@
         });
       });
 
+      // time countdown kind
+      const timeStates = {};
+      document.querySelectorAll("[id^=tb]").forEach(b => {
+        const i = +b.id.slice(2);
+        b.onclick = () => {
+          const st = timeStates[i];
+          if (st && st.running) {
+            st.running = false;
+            clearInterval(st.intervalId);
+            delete timeStates[i];
+            b.textContent = "🔔";
+            b.classList.remove("bellOn");
+          } else {
+            const tv = document.getElementById("tv" + i);
+            const targetMs = parseDuration(tv?.value || "");
+            if (!targetMs || targetMs <= 60000) return;
+            const remaining = targetMs - 60000;
+            timeStates[i] = { endTime: Date.now() + remaining, running: true, intervalId: null };
+            timeStates[i].intervalId = setInterval(() => {
+              if (!timeStates[i] || !timeStates[i].running) return;
+              if (Date.now() >= timeStates[i].endTime) {
+                clearInterval(timeStates[i].intervalId);
+                timeStates[i].running = false;
+                fireReminder(i);
+              }
+            }, 50);
+            b.textContent = "🔕";
+            b.classList.add("bellOn");
+          }
+        };
+      });
+
       function renderTools() {
         document.getElementById("toolsBox").innerHTML =
           toolsUsed.map((id, i) => `<span class="chip">${esc(id)} <b data-rm="${i}">✕</b></span>`).join("") +
@@ -1246,7 +1279,7 @@
           if (s.kind === "instruction") return;
           const el = document.getElementById("f" + i);
           let v;
-          if (s.kind === "timer") {
+          if (s.kind === "timer" || s.kind === "time") {
             v = (document.getElementById("tv" + i) || {}).value.trim();
           } else {
             v = s.kind === "check" ? el.checked : el.value.trim();
@@ -1380,11 +1413,11 @@
             ? `<textarea class="lbl" rows="5" data-i="${i}" data-f="label">${esc(s.label)}</textarea>`
             : `<input class="lbl" data-i="${i}" data-f="label" value="${esc(s.label)}">`}
               <select data-i="${i}" data-f="kind">
-                ${["check", "number", "text", "timer", "instruction"].map(k => `<option ${s.kind === k ? "selected" : ""}>${k}</option>`).join("")}
+                ${["check", "number", "text", "timer", "time", "instruction"].map(k => `<option ${s.kind === k ? "selected" : ""}>${k}</option>`).join("")}
               </select>
               <div class="opts">
                 <label><input type="checkbox" data-i="${i}" data-f="required" ${s.required ? "checked" : ""}> Required</label>
-                ${s.kind === "number" || s.kind === "text" ? `
+                ${s.kind === "number" || s.kind === "text" || s.kind === "time" ? `
                 <label><input type="checkbox" data-i="${i}" data-f="perAsset" ${s.perAsset ? "checked" : ""}> Remember per asset</label>` : ""}
               </div>
               <div class="btns">

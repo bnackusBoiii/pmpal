@@ -367,6 +367,36 @@ textarea.lbl {
   background: #1d4ed8;
 }
 
+/* time countdown steps */
+.timeCard {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.bellBtn {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bellBtn:hover {
+  background: #1d4ed8;
+}
+
+.bellBtn.bellOn {
+  background: #f5b800;
+  color: #4d3b00;
+}
+
 #finish {
   width: 100%;
   margin-top: 16px;
