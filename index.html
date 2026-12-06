@@ -1072,7 +1072,8 @@
 
           } else {
             // NEW: add a record, then remember the per-asset values
-            const date = new Date().toISOString();
+            const n = new Date();
+            const date = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;
 
             const data = await db.get("assetData", asset.id);
 
