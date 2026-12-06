@@ -143,6 +143,7 @@
       if (scanner.stream) scanner.stream.getTracks().forEach(t => t.stop());
       const readerDiv = scanner?.video?.parentElement;
       if (readerDiv) readerDiv.innerHTML = "";
+      if (scanner?.canvas) scanner.canvas.remove();
       scanner = null;
       if (scanBtn) scanBtn.textContent = "Scan";
       scanBtn = null;
@@ -196,8 +197,6 @@
         if (readerDiv) readerDiv.appendChild(video);
 
         const canvas = document.createElement("canvas");
-        canvas.width = 640;
-        canvas.height = 480;
         canvas.style.cssText = "display:none;";
         document.body.appendChild(canvas);
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -214,6 +213,8 @@
         toast("Scanner: video playing", false);
         console.log("video readyState:", video.readyState);
         video.style.transform = "";
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
 
         const s = { stream, video, canvas, ctx, cancel: false };
         scanner = s;
@@ -223,12 +224,11 @@
         function scanFrame() {
           if (s.cancel) return;
           frameCount++;
-          ctx.drawImage(video, 0, 0, 640, 480);
-          const imageData = ctx.getImageData(0, 0, 640, 480);
+          ctx.drawImage(video, 0, 0);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           if (busy) return requestAnimationFrame(scanFrame);
           busy = true;
-          ZXingWASM.readBarcodesFromImageData(imageData, { formats: ["QRCode"] }).then(results => {
-            console.log("frame", frameCount, "results:", results);
+          ZXingWASM.readBarcodesFromImageData(imageData, { formats: ["QRCode", "Code128", "Code39"] }).then(results => {
             if (results[0]?.text) {
               s.cancel = true;
               toast("Scanner: found! " + results[0].text, false);
@@ -236,7 +236,7 @@
               stopScan();
             }
           }).catch(e => {
-            console.log("frame", frameCount, "decode error:", e);
+            if (!s.errShown) { s.errShown = true; toast("Decode error: " + (e.message || e), true); }
           }).finally(() => busy = false);
           requestAnimationFrame(scanFrame);
         }
