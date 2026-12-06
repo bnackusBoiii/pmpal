@@ -1324,8 +1324,8 @@
             v = s.kind === "check" ? el.checked : el.value.trim();
           }
           const empty = v === "" || v === false;
-          const card = el.closest(".step");
-          card.classList.toggle("missing", s.required && empty);
+          const card = (el || document.getElementById("tv" + i))?.closest(".step");
+          if (card) card.classList.toggle("missing", s.required && empty);
           if (s.required && empty && !firstMissing) firstMissing = card;
           values[s.key || s.label] = v;
         });
