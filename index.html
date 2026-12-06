@@ -138,6 +138,7 @@
 
     async function stopScan() {
       if (!scanner) return;
+      toast("Scan stopped", false);
       scanner.cancel = true;
       if (scanner.stream) scanner.stream.getTracks().forEach(t => t.stop());
       scanner = null;
@@ -149,11 +150,38 @@
       scanBtn = btn;
       btn.textContent = "Cancel scan";
       try {
+        toast("Scanner: loading WASM...", false);
+        console.log("ZXingWASM global:", typeof ZXingWASM, ZXingWASM);
+        if (typeof ZXingWASM === "undefined") {
+          toast("ZXingWASM not loaded — check CDN script", true);
+          await stopScan();
+          return;
+        }
+        // Point WASM loader to the correct reader wasm file on jsDelivr
+        if (ZXingWASM?.setZXingModuleOverrides) {
+          ZXingWASM.setZXingModuleOverrides({
+            locateFile: (path, prefix) => {
+              if (path.endsWith(".wasm")) {
+                return "https://cdn.jsdelivr.net/npm/zxing-wasm@1.1.0/dist/reader/" + path;
+              }
+              return prefix + path;
+            },
+          });
+        }
+
         if (!_wasmReady) _wasmReady = new Promise(r => {
-          const check = () => ZXingWASM?.readBarcodes ? r() : setTimeout(check, 50);
+          const check = () => {
+            console.log("ZXingWASM state:", ZXingWASM?.readBarcodesFromImageData ? "ready" : "not ready");
+            if (ZXingWASM?.readBarcodesFromImageData) r();
+            else setTimeout(check, 50);
+          };
           check();
         });
         await _wasmReady;
+        toast("Scanner: WASM ready", false);
+
+        toast("Scanner: requesting camera...", false);
+        console.log("mediaDevices:", navigator.mediaDevices ? "yes" : "no");
 
         const video = document.createElement("video");
         video.setAttribute("autoplay", "");
@@ -173,29 +201,41 @@
           video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         });
+        toast("Scanner: camera granted", false);
+        console.log("stream tracks:", stream.getTracks().map(t => t.label));
+
         video.srcObject = stream;
         await video.play();
+        toast("Scanner: video playing", false);
+        console.log("video readyState:", video.readyState);
         video.style.transform = "scaleX(-1)";
 
         const s = { stream, video, canvas, ctx, cancel: false };
         scanner = s;
 
+        let frameCount = 0;
         function scanFrame() {
           if (s.cancel) return;
+          frameCount++;
           ctx.drawImage(video, 0, 0, 480, 360);
           const frame = ctx.getImageData(0, 0, 480, 360);
-          ZXingWASM.readBarcodes(frame, { formats: ["QRCode"], tryHarder: true }).then(results => {
+          ZXingWASM.readBarcodesFromImageData(frame, { formats: ["QRCode"], tryHarder: true }).then(results => {
+            console.log("frame", frameCount, "results:", results);
             if (results[0]?.text) {
               s.cancel = true;
+              toast("Scanner: found! " + results[0].text, false);
               onText(results[0].text);
             }
+          }).catch(e => {
+            console.log("frame", frameCount, "decode error:", e);
           });
           requestAnimationFrame(scanFrame);
         }
         requestAnimationFrame(scanFrame);
       } catch (err) {
+        console.log("startScan error:", err);
+        toast("Camera unavailable: " + err.message, true);
         await stopScan();
-        toast("Camera unavailable", true);
       }
     }
 
