@@ -950,6 +950,7 @@
         const input =
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
+            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" class="timerInput" placeholder="xxh xxm xs"><div class="timerBtns"><button id="ts${i}">▶ Start</button><button id="tsp${i}">⏸ Stop</button><button id="tc${i}">↺ Clear</button></div></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
 
@@ -987,6 +988,51 @@
         const fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
         t.addEventListener("input", fit);
         fit();   // sizes it right away for remembered values that are already long
+      });
+
+      // timer steps
+      const timerStates = {};
+      function formatTime(ms) {
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        const s = (ms % 60000) / 1000;
+        if (h === 0 && m === 0) return s.toFixed(2) + "s";
+        if (h === 0) return m + "m " + s.toFixed(2) + "s";
+        return h + "h " + m + "m " + s.toFixed(2) + "s";
+      }
+      document.querySelectorAll("[id^=ts]").forEach(b => {
+        const i = +b.id.slice(2);
+        b.onclick = () => {
+          if (timerStates[i]) return; // already running
+          timerStates[i] = { startTime: Date.now(), running: true, intervalId: null };
+          timerStates[i].intervalId = setInterval(() => {
+            if (!timerStates[i] || !timerStates[i].running) return;
+            const tv = document.getElementById("tv" + i);
+            if (tv && tv !== document.activeElement) tv.value = formatTime(Date.now() - timerStates[i].startTime);
+          }, 50);
+        };
+      });
+      document.querySelectorAll("[id^=tsp]").forEach(b => {
+        const i = +b.id.slice(3);
+        b.onclick = () => {
+          const st = timerStates[i];
+          if (!st || !st.running) return;
+          st.elapsed = Date.now() - st.startTime;
+          st.running = false;
+          clearInterval(st.intervalId);
+          const tv = document.getElementById("tv" + i);
+          if (tv) tv.value = formatTime(st.elapsed);
+        };
+      });
+      document.querySelectorAll("[id^=tc]").forEach(b => {
+        const i = +b.id.slice(2);
+        b.onclick = () => {
+          const st = timerStates[i];
+          if (st) clearInterval(st.intervalId);
+          delete timerStates[i];
+          const tv = document.getElementById("tv" + i);
+          if (tv) tv.value = "";
+        };
       });
 
       function renderTools() {
@@ -1028,7 +1074,12 @@
         proc.steps.forEach((s, i) => {
           if (s.kind === "instruction") return;
           const el = document.getElementById("f" + i);
-          const v = s.kind === "check" ? el.checked : el.value.trim();
+          let v;
+          if (s.kind === "timer") {
+            v = (document.getElementById("tv" + i) || {}).value.trim();
+          } else {
+            v = s.kind === "check" ? el.checked : el.value.trim();
+          }
           const empty = v === "" || v === false;
           const card = el.closest(".step");
           card.classList.toggle("missing", s.required && empty);
@@ -1158,7 +1209,7 @@
             ? `<textarea class="lbl" rows="5" data-i="${i}" data-f="label">${esc(s.label)}</textarea>`
             : `<input class="lbl" data-i="${i}" data-f="label" value="${esc(s.label)}">`}
               <select data-i="${i}" data-f="kind">
-                ${["check", "number", "text", "instruction"].map(k => `<option ${s.kind === k ? "selected" : ""}>${k}</option>`).join("")}
+                ${["check", "number", "text", "timer", "instruction"].map(k => `<option ${s.kind === k ? "selected" : ""}>${k}</option>`).join("")}
               </select>
               <div class="opts">
                 <label><input type="checkbox" data-i="${i}" data-f="required" ${s.required ? "checked" : ""}> Required</label>

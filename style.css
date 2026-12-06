@@ -337,6 +337,41 @@ textarea.lbl {
   color: #c00;
 }
 
+/* timer steps */
+.timerCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.timerInput {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  font-size: 14px;
+  padding: 6px 8px;
+}
+
+.timerBtns {
+  display: flex;
+  gap: 8px;
+}
+
+.timerBtns button {
+  flex: 1;
+  padding: 8px 0;
+  font-size: 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e4e8;
+  background: #f6f7f9;
+  cursor: pointer;
+}
+
+.timerBtns button:hover {
+  background: #e8eaed;
+}
+
 #finish {
   width: 100%;
   margin-top: 16px;
