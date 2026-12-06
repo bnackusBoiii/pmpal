@@ -223,18 +223,24 @@
           if (s.cancel) return;
           frameCount++;
           ctx.drawImage(video, 0, 0, 640, 480);
-          canvas.toBlob(blob => {
-            ZXingWASM.readBarcodesFromImageFile(blob, { formats: ["QRCode"], tryHarder: true }).then(results => {
-              console.log("frame", frameCount, "results:", results);
-              if (results[0]?.text) {
-                s.cancel = true;
-                toast("Scanner: found! " + results[0].text, false);
-                onText(results[0].text);
-              }
-            }).catch(e => {
-              console.log("frame", frameCount, "decode error:", e);
-            });
-          }, "image/png");
+          const imageData = ctx.getImageData(0, 0, 640, 480);
+          const lumSize = imageData.data.byteLength >> 2;
+          const lum = new Uint8Array(lumSize);
+          // ZXing RGBToLum formula: (306*R + 601*G + 117*B + 0x200) >> 10
+          for (let i = 0; i < lumSize; i++) {
+            const offset = i << 2;
+            lum[i] = (306 * imageData.data[offset] + 601 * imageData.data[offset + 1] + 117 * imageData.data[offset + 2] + 512) >> 10;
+          }
+          ZXingWASM.readBarcodesFromImageData({data: lum, width: 640, height: 480}, { formats: ["QRCode"], tryHarder: true }).then(results => {
+            console.log("frame", frameCount, "results:", results);
+            if (results[0]?.text) {
+              s.cancel = true;
+              toast("Scanner: found! " + results[0].text, false);
+              onText(results[0].text);
+            }
+          }).catch(e => {
+            console.log("frame", frameCount, "decode error:", e);
+          });
           requestAnimationFrame(scanFrame);
         }
         requestAnimationFrame(scanFrame);
