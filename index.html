@@ -665,7 +665,12 @@
       return zpl.replace(/\{(\w+)(?:=(.+))?\}/g, (_, k, val) => {
         if (k === "barcode") {
           const [content, x, y, w, h] = val.split(',').map(v => v.trim());
-          return fitBarcode(content, { x: +x, y: +y, w: +w, h: +h });
+          // resolve tags in the barcode content
+          const resolved = content.replace(/\{(\w+)\}/g, (_, tk) => {
+            const tv = data[tk];
+            return tv === true ? "Pass" : tv === false ? "Fail" : String(tv ?? "");
+          });
+          return fitBarcode(resolved, { x: +x, y: +y, w: +w, h: +h });
         }
         const v = data[k];
         return v === true ? "Pass" : v === false ? "Fail"
@@ -943,6 +948,9 @@
       ${dueHere.has(p.id) ? `<span class="dueBadge">DUE</span>` : ""}
       </button>`).join("");
 
+      const assetLabel = await (await dbPromise).getAllFromIndex("labels", "byProcedureId", "__asset__");
+      const hasAssetLabel = assetLabel.length > 0;
+
       app.innerHTML = `
       <button id="back">← Back</button>
       <div class="assetHead" ${bg}>
@@ -970,9 +978,31 @@
           <small>Repairs and other work</small>
         </span>
       </button>
+      ${hasAssetLabel ? `<button class="pmBtn" id="assetLabel">
+        <span class="pmText">
+          <b>Asset ID Label</b>
+          <small>Special circumstance</small>
+        </span>
+      </button>` : ""}
       ${pmRows}
       <h3>History</h3>
       <div id="history"></div>`;
+
+      if (hasAssetLabel) {
+        const assetLabelBtn = document.getElementById("assetLabel");
+        if (assetLabelBtn) {
+          assetLabelBtn.onclick = async () => {
+            try {
+              toast("Printing...");
+              await printZpl(formatZpl(assetLabel[0].content, { id: asset.id }));
+              toast("Sent to printer");
+            } catch (err) {
+              if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+              toast("Print failed", true);
+            }
+          };
+        }
+      }
 
       document.getElementById("photo").onchange = async e => {
         if (!e.target.files[0]) return;
@@ -1616,6 +1646,7 @@
     <label class="fileBtn">Import images (ZIP) <input type="file" accept=".zip" id="impPhotos" hidden></label>
     <h3>Labels</h3>
     <label class="fileBtn">Upload default PM label <input type="file" accept=".zpl,.txt" id="uploadDefaultLabel" hidden></label>
+    <label class="fileBtn">Upload asset ID label <input type="file" accept=".zpl,.txt" id="uploadAssetLabel" hidden></label>
     <h3>Printer</h3>
     <button id="testPrint">Test print</button>
     <button id="pairPrinter">Pair printer</button>
@@ -1670,6 +1701,22 @@
           const text = await file.text();
           await db.put("labels", { procedureId: "__default__", labelName: file.name, content: text });
           toast("Default PM label saved ✓");
+        } catch (err) {
+          toast("Save failed: " + err.message, true);
+        }
+        e.target.value = "";
+      };
+
+      document.getElementById("uploadAssetLabel").onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const db = await dbPromise;
+          const oldKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", "__asset__");
+          for (const k of oldKeys) await db.delete("labels", k);
+          const text = await file.text();
+          await db.put("labels", { procedureId: "__asset__", labelName: file.name, content: text });
+          toast("Asset ID label saved ✓");
         } catch (err) {
           toast("Save failed: " + err.message, true);
         }
@@ -2019,6 +2066,7 @@
           const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
 
           for (const l of labels) {
+            if (l.isAsset) continue;
             try {
               toast("Printing...");
               const zpl = formatZpl(l.content, data);
