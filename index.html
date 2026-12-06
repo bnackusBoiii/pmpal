@@ -950,7 +950,7 @@
         const input =
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
-            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" class="timerInput" placeholder="xxh xxm xs"><div class="timerBtns"><button id="ts${i}">▶ Start</button><button id="tsp${i}">⏸ Stop</button><button id="tc${i}">↺ Clear</button></div></div>` :
+            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" class="timerInput" placeholder="xxh xxm xs"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
 
@@ -1000,28 +1000,34 @@
         if (h === 0) return m + "m " + s.toFixed(2) + "s";
         return h + "h " + m + "m " + s.toFixed(2) + "s";
       }
-      document.querySelectorAll("[id^=ts]").forEach(b => {
+      function updateToggle(i) {
+        const b = document.getElementById("tt" + i);
+        if (!b) return;
+        const st = timerStates[i];
+        b.textContent = st && st.running ? "⏸ Stop" : "▶ Start";
+      }
+      document.querySelectorAll("[id^=tt]").forEach(b => {
         const i = +b.id.slice(2);
         b.onclick = () => {
-          if (timerStates[i]) return; // already running
-          timerStates[i] = { startTime: Date.now(), running: true, intervalId: null };
-          timerStates[i].intervalId = setInterval(() => {
-            if (!timerStates[i] || !timerStates[i].running) return;
-            const tv = document.getElementById("tv" + i);
-            if (tv && tv !== document.activeElement) tv.value = formatTime(Date.now() - timerStates[i].startTime);
-          }, 50);
-        };
-      });
-      document.querySelectorAll("[id^=tsp]").forEach(b => {
-        const i = +b.id.slice(3);
-        b.onclick = () => {
           const st = timerStates[i];
-          if (!st || !st.running) return;
-          st.elapsed = Date.now() - st.startTime;
-          st.running = false;
-          clearInterval(st.intervalId);
-          const tv = document.getElementById("tv" + i);
-          if (tv) tv.value = formatTime(st.elapsed);
+          if (st && st.running) {
+            // stop
+            st.elapsed = Date.now() - st.startTime;
+            st.running = false;
+            clearInterval(st.intervalId);
+            const tv = document.getElementById("tv" + i);
+            if (tv) tv.value = formatTime(st.elapsed);
+          } else {
+            // start
+            timerStates[i] = { startTime: Date.now(), running: true, intervalId: null };
+            timerStates[i].intervalId = setInterval(() => {
+              if (!timerStates[i] || !timerStates[i].running) return;
+              const tv = document.getElementById("tv" + i);
+              if (tv && tv !== document.activeElement) tv.value = formatTime(Date.now() - timerStates[i].startTime);
+              updateToggle(i);
+            }, 50);
+          }
+          updateToggle(i);
         };
       });
       document.querySelectorAll("[id^=tc]").forEach(b => {
@@ -1032,7 +1038,22 @@
           delete timerStates[i];
           const tv = document.getElementById("tv" + i);
           if (tv) tv.value = "";
+          updateToggle(i);
         };
+      });
+      // stop timer on input
+      document.querySelectorAll("[id^=tv]").forEach(tv => {
+        const i = +tv.id.slice(2);
+        tv.addEventListener("input", () => {
+          const st = timerStates[i];
+          if (st && st.running) {
+            st.elapsed = Date.now() - st.startTime;
+            st.running = false;
+            clearInterval(st.intervalId);
+            tv.value = formatTime(st.elapsed);
+            updateToggle(i);
+          }
+        });
       });
 
       function renderTools() {
