@@ -233,6 +233,7 @@
               s.cancel = true;
               toast("Scanner: found! " + results[0].text, false);
               onText(results[0].text);
+              stopScan();
             }
           }).catch(e => {
             console.log("frame", frameCount, "decode error:", e);
@@ -633,6 +634,14 @@
       });
     }
 
+    function fitBarcode(data, { x, y, w, h, quiet = 10 }) {
+      const modules = 11 * data.length + 35;
+      const m = Math.min(10, Math.floor(w / (modules + 2 * quiet)));
+      if (m < 1) throw new Error(`"${data}" is too long to fit in ${w} dots`);
+      const fx = x + Math.round((w - modules * m) / 2);
+      return `^BY${m}^FO${fx},${y}^BCN,${h},N,N,N^FD${data}^FS`;
+    }
+
     function formatZpl(zpl, data) {
       // Pass 1: resolve conditional blocks wrapped in ^FX
       // ^FX {key=val} ... ^FX {/key=val}
@@ -652,8 +661,12 @@
       // Pre-pass: strip ^FX from standalone tag-only lines (outside blocks)
       zpl = zpl.replace(/^\s*\^FX\s*\{([^}]+)\}\s*$/gm, '{$1}');
 
-      // Pass 2: replace remaining {key} simple tags
-      return zpl.replace(/\{(\w+)\}/g, (_, k) => {
+      // Pass 2: replace remaining {key} simple tags and {barcode=...}
+      return zpl.replace(/\{(\w+)(?:=(.+))?\}/g, (_, k, val) => {
+        if (k === "barcode") {
+          const [content, x, y, w, h] = val.split(',').map(v => v.trim());
+          return fitBarcode(content, { x: +x, y: +y, w: +w, h: +h });
+        }
         const v = data[k];
         return v === true ? "Pass" : v === false ? "Fail"
           : String(v ?? "").replace(/\s*[\r\n]+\s*/g, " ");
