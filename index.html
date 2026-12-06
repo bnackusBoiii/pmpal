@@ -1155,14 +1155,33 @@
       }
       function fireReminder(i) {
         const label = proc.steps[i]?.label || "Timer";
+        const tryNotify = () => {
+          try {
+            new Notification("PM-pal Reminder", { body: label + " is done!" });
+          } catch {
+            // try service worker
+            if (navigator.serviceWorker) {
+              navigator.serviceWorker.getRegistration().then(reg => {
+                if (reg) reg.showNotification("PM-pal Reminder", { body: label + " is done!" });
+              });
+            } else {
+              // fallback: visual in-app alert
+              const flash = document.createElement("div");
+              flash.textContent = "🔔 " + label + " is done!";
+              flash.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;padding:12px 24px;border-radius:10px;font-weight:700;z-index:9999;animation:fadeOut 4s forwards";
+              document.body.appendChild(flash);
+              setTimeout(() => flash.remove(), 4000);
+            }
+          }
+        };
         if (Notification.permission === "granted") {
-          new Notification("PM-pal Reminder", { body: label + " is done!" });
+          tryNotify();
         } else if (Notification.permission !== "denied") {
           Notification.requestPermission().then(p => {
-            if (p === "granted") {
-              new Notification("PM-pal Reminder", { body: label + " is done!" });
-            }
+            if (p === "granted") tryNotify();
           });
+        } else {
+          tryNotify();
         }
       }
       document.querySelectorAll("[id^=tr]").forEach(tr => {

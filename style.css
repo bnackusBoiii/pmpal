@@ -682,3 +682,8 @@ textarea.lbl {
 #clearSearch:hover {
   color: #fff;
 }
+
+@keyframes fadeOut {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
