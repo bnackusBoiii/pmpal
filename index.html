@@ -1688,7 +1688,10 @@
       const defaultVals = await db.getAllFromIndex("labels", "byProcedureId", "__default__");
 
       const labels = [];
-      procKeys.forEach((k, i) => labels.push({ key: k, name: procVals[i].labelName, content: procVals[i].content }));
+      procKeys.forEach((k, i) => {
+        const n = procVals[i].labelName.replace(/\.[^.]+$/, "");
+        labels.push({ key: k, name: n, content: procVals[i].content });
+      });
       defaultKeys.forEach((k, i) => labels.push({ key: k, name: "PM Tag", content: defaultVals[i].content, isDefault: true }));
 
       if (!labels.length) return;   // nothing to print
@@ -1724,16 +1727,38 @@
 
       if (labels.length > 1) {
         ov.querySelector("#mPrintAll").onclick = async () => {
+          const db = await dbPromise;
+          const printers = await db.getAll("printers");
+          let dev;
+          if (printers.length) {
+            const p = printers[0];
+            dev = await navigator.bluetooth.requestDevice({
+              filters: [{ name: p.name }],
+              optionalServices: [SVC]
+            });
+          } else {
+            dev = await navigator.bluetooth.requestDevice({
+              acceptAllDevices: true,
+              optionalServices: [SVC]
+            });
+          }
+          const server = await dev.gatt.connect();
+          const ch = await (await server.getPrimaryService(SVC)).getCharacteristic(TX);
+
           for (const l of labels) {
             try {
               toast("Printing...");
-              await printZpl(formatZpl(l.content, data));
+              const zpl = formatZpl(l.content, data);
+              const bytes = new TextEncoder().encode(zpl);
+              for (let i = 0; i < bytes.length; i += CHUNK)
+                await ch.writeValueWithResponse(bytes.slice(i, i + CHUNK));
               toast("Sent to printer");
             } catch (err) {
               if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
               toast("Print failed", true);
             }
           }
+          dev.gatt.disconnect();
           ov.remove();
         };
       }
