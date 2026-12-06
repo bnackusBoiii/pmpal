@@ -287,8 +287,9 @@
       // local-time YYYY-MM-DD (toISOString would push late-day PMs to the next date)
       const p2 = n => String(n).padStart(2, "0");
       const fmtDate = v => {
-        const d = new Date(v);
-        return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+        const [y,m,d] = v.split("-").map(Number);
+        const dt = new Date(y, m-1, d);
+        return isNaN(dt) ? "" : `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}`;
       };
 
       // one lookup up front instead of scanning 25k assets per tool
@@ -496,7 +497,7 @@
       const nowIdx = now.getFullYear() * 12 + now.getMonth();
 
       const doneNow = new Set(recs
-        .filter(r => { const d = new Date(r.date); return d.getFullYear() * 12 + d.getMonth() === nowIdx; })
+        .filter(r => { const [y,m,d] = r.date.split("-").map(Number); const dt = new Date(y, m-1, d); return dt.getFullYear() * 12 + dt.getMonth() === nowIdx; })
         .map(r => r.assetId + "|" + r.procedure));
 
       dueIds = new Set(); dueProcs = {};
@@ -618,10 +619,11 @@
     }
 
     function addMonths(iso, months) {
-      const d = new Date(iso);
-      d.setMonth(d.getMonth() + months);
-      d.setDate(1);
-      return d.toISOString().slice(0, 10);
+      const [y, m, d] = iso.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      dt.setMonth(dt.getMonth() + months);
+      dt.setDate(1);
+      return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
     }
 
     const norm = s => String(s || "").toUpperCase().replace(/,/g, " ").replace(/\s+/g, " ").trim();
@@ -1673,10 +1675,10 @@
       const data = {
         id: asset.id,
         tech: record?.techId ?? "",
-        date: record?.date ? (() => { const d = new Date(record.date); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        date: record?.date ? (() => { const [y,m,d] = record.date.split("-").map(Number); const dt = new Date(y, m-1, d); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         interval: proc.intervalMonths ?? 0,
-        nextDue: record?.nextDue ? (() => { const d = new Date(record.nextDue); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
-        expireDate: record?.nextDue ? (() => { const d = new Date(addMonths(record.nextDue, 1)); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        nextDue: record?.nextDue ? (() => { const [y,m,d] = record.nextDue.split("-").map(Number); const dt = new Date(y, m-1, d); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
+        expireDate: record?.nextDue ? (() => { const [y,m,d] = record.nextDue.split("-").map(Number); const dt = new Date(y, m-1, d); dt.setMonth(dt.getMonth() + 1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         ...saved,
         ...(record?.values || {}),
       };
