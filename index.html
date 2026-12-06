@@ -1038,7 +1038,7 @@
         const input =
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
-            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><input type="text" id="tr${i}" placeholder="Remind me in" style="font-size:12px;padding:4px 6px;margin-top:4px"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
+            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
             s.kind === "time" ? `<div class="timeCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs" style="flex:1"><button id="tb${i}" class="bellBtn">🔔</button></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
@@ -1116,14 +1116,6 @@
               const tv = document.getElementById("tv" + i);
               if (tv && tv !== document.activeElement) tv.value = formatTime(elapsed);
               updateToggle(i);
-              const tr = document.getElementById("tr" + i);
-              if (tr && !timerStates[i].reminded) {
-                const target = parseDuration(tr.value);
-                if (target && elapsed >= target) {
-                  timerStates[i].reminded = true;
-                  fireReminder(i);
-                }
-              }
             }, 50);
           }
           updateToggle(i);
@@ -1137,8 +1129,6 @@
           delete timerStates[i];
           const tv = document.getElementById("tv" + i);
           if (tv) tv.value = "";
-          const tr = document.getElementById("tr" + i);
-          if (tr) tr.value = "";
           updateToggle(i);
         };
       });
