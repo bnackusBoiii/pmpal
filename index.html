@@ -950,7 +950,7 @@
         const input =
           s.kind === "check" ? `<input type="checkbox" id="f${i}" ${pre ? "checked" : ""}>` :
             s.kind === "number" ? `<input type="number" inputmode="decimal" value="${esc(pre)}" id="f${i}">` :
-            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
+            s.kind === "timer" ? `<div class="timerCard"><input type="text" id="tv${i}" value="${esc(pre)}" placeholder="xxh xxm xs"><input type="text" id="tr${i}" placeholder="Remind me in" style="font-size:12px;padding:4px 6px;margin-top:4px"><div class="timerBtns"><button id="tt${i}">▶ Start</button><button id="tc${i}">↺ Clear</button></div></div>` :
               `<textarea class="grow" rows="1" id="f${i}">${esc(pre)}</textarea>`
 
 
@@ -1015,6 +1015,7 @@
             st.elapsed = Date.now() - st.startTime;
             st.running = false;
             clearInterval(st.intervalId);
+            st.reminded = false;
             const tv = document.getElementById("tv" + i);
             if (tv) tv.value = formatTime(st.elapsed);
           } else {
@@ -1022,9 +1023,18 @@
             timerStates[i] = { startTime: Date.now(), running: true, intervalId: null };
             timerStates[i].intervalId = setInterval(() => {
               if (!timerStates[i] || !timerStates[i].running) return;
+              const elapsed = Date.now() - timerStates[i].startTime;
               const tv = document.getElementById("tv" + i);
-              if (tv && tv !== document.activeElement) tv.value = formatTime(Date.now() - timerStates[i].startTime);
+              if (tv && tv !== document.activeElement) tv.value = formatTime(elapsed);
               updateToggle(i);
+              const tr = document.getElementById("tr" + i);
+              if (tr && !timerStates[i].reminded) {
+                const target = parseDuration(tr.value);
+                if (target && elapsed >= target) {
+                  timerStates[i].reminded = true;
+                  fireReminder(i);
+                }
+              }
             }, 50);
           }
           updateToggle(i);
@@ -1038,8 +1048,41 @@
           delete timerStates[i];
           const tv = document.getElementById("tv" + i);
           if (tv) tv.value = "";
+          const tr = document.getElementById("tr" + i);
+          if (tr) tr.value = "";
           updateToggle(i);
         };
+      });
+      function parseDuration(str) {
+        if (!str) return null;
+        str = str.trim().toLowerCase();
+        let ms = 0;
+        const h = str.match(/(\d+(?:\.\d+)?)h/);
+        if (h) ms += +h[1] * 3600000;
+        const m = str.match(/(\d+(?:\.\d+)?)m/);
+        if (m) ms += +m[1] * 60000;
+        const s = str.match(/(\d+(?:\.\d+)?)s/);
+        if (s) ms += +s[1] * 1000;
+        return ms || null;
+      }
+      function fireReminder(i) {
+        const label = proc.steps[i]?.label || "Timer";
+        if (Notification.permission === "granted") {
+          new Notification("PM-pal Reminder", { body: label + " is done!" });
+        } else if (Notification.permission !== "denied") {
+          Notification.requestPermission().then(p => {
+            if (p === "granted") {
+              new Notification("PM-pal Reminder", { body: label + " is done!" });
+            }
+          });
+        }
+      }
+      document.querySelectorAll("[id^=tr]").forEach(tr => {
+        const i = +tr.id.slice(2);
+        tr.addEventListener("input", () => {
+          const st = timerStates[i];
+          if (st) st.reminded = false;
+        });
       });
       // stop timer on input
       document.querySelectorAll("[id^=tv]").forEach(tv => {
