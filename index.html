@@ -1391,8 +1391,10 @@
         const file = e.target.files[0];
         if (!file) return;
         try {
-          const text = await file.text();
           const db = await dbPromise;
+          const oldKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", "__default__");
+          for (const k of oldKeys) await db.delete("labels", k);
+          const text = await file.text();
           await db.put("labels", { procedureId: "__default__", labelName: file.name, content: text });
           toast("Default PM label saved ✓");
         } catch (err) {
