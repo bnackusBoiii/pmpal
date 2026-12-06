@@ -17,7 +17,7 @@
   <div id="app"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/idb@8.0.0/build/umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@1.1.0/dist/iife/reader/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
@@ -134,22 +134,65 @@
   </div>`;
 
     let scanner = null, scanBtn = null;
+    let _wasmReady = null;
 
     async function stopScan() {
       if (!scanner) return;
-      try { await scanner.stop(); } catch { }
+      scanner.cancel = true;
+      if (scanner.stream) scanner.stream.getTracks().forEach(t => t.stop());
       scanner = null;
       if (scanBtn) scanBtn.textContent = "Scan";
       scanBtn = null;
     }
 
-    async function startScan(readerId, btn, onText) {
-      scanner = new Html5Qrcode(readerId);
+    async function startScan(_, btn, onText) {
       scanBtn = btn;
       btn.textContent = "Cancel scan";
       try {
-        await scanner.start({ facingMode: "environment" }, { fps: 10 },
-          async text => { await stopScan(); onText(text); });
+        if (!_wasmReady) _wasmReady = new Promise(r => {
+          const check = () => ZXingWASM?.readBarcodes ? r() : setTimeout(check, 50);
+          check();
+        });
+        await _wasmReady;
+
+        const video = document.createElement("video");
+        video.setAttribute("autoplay", "");
+        video.setAttribute("muted", "");
+        video.setAttribute("playsinline", "");
+        video.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:0;height:0;";
+        document.body.appendChild(video);
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 360;
+        canvas.style.cssText = "display:none;";
+        document.body.appendChild(canvas);
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        video.style.transform = "scaleX(-1)";
+
+        const s = { stream, video, canvas, ctx, cancel: false };
+        scanner = s;
+
+        function scanFrame() {
+          if (s.cancel) return;
+          ctx.drawImage(video, 0, 0, 480, 360);
+          const frame = ctx.getImageData(0, 0, 480, 360);
+          ZXingWASM.readBarcodes(frame, { formats: ["QRCode"], tryHarder: true }).then(results => {
+            if (results[0]?.text) {
+              s.cancel = true;
+              onText(results[0].text);
+            }
+          });
+          requestAnimationFrame(scanFrame);
+        }
+        requestAnimationFrame(scanFrame);
       } catch (err) {
         await stopScan();
         toast("Camera unavailable", true);
