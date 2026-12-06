@@ -1685,7 +1685,7 @@
 
       const labels = [];
       procKeys.forEach((k, i) => labels.push({ key: k, name: procVals[i].labelName, content: procVals[i].content }));
-      defaultKeys.forEach((k, i) => labels.push({ key: k, name: defaultVals[i].labelName, content: defaultVals[i].content }));
+      defaultKeys.forEach((k, i) => labels.push({ key: k, name: "PM Tag", content: defaultVals[i].content, isDefault: true }));
 
       if (!labels.length) return;   // nothing to print
 
