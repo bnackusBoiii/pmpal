@@ -305,6 +305,11 @@ textarea.lbl {
 .step input[type=text] {
   width: 100%;
   margin: 0;
+}
+
+.timeCard input[type=text] {
+  width: auto;
+  flex: 1;
   box-sizing: border-box;
 }
 

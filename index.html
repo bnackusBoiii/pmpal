@@ -1158,15 +1158,16 @@
         const label = proc.steps[i]?.label || "Timer";
         const tryNotify = () => {
           try {
-            new Notification("PM-pal Reminder", { body: label + " is done!" });
+            new Notification("PM-pal Reminder", { body: label + " is done!", clickAction: window.location.href });
           } catch {
             // try service worker
             if (navigator.serviceWorker) {
               navigator.serviceWorker.getRegistration().then(reg => {
-                if (reg) reg.showNotification("PM-pal Reminder", { body: label + " is done!" });
+                if (reg) reg.showNotification("PM-pal Reminder", { body: label + " is done!", clickAction: window.location.href });
               });
             } else {
               // fallback: visual in-app alert
+              window.focus();
               const flash = document.createElement("div");
               flash.textContent = "🔔 " + label + " is done!";
               flash.style.cssText = "position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#2563eb;color:#fff;padding:12px 24px;border-radius:10px;font-weight:700;z-index:9999;animation:fadeOut 4s forwards";
@@ -1208,28 +1209,35 @@
       });
 
       // time countdown kind
-      const timeStates = {};
+      let timeStates = {};
+      try { const saved = JSON.parse(sessionStorage.getItem("timeStates")); if (saved) timeStates = saved; } catch {}
       document.querySelectorAll("[id^=tb]").forEach(b => {
         const i = +b.id.slice(2);
+        const st = timeStates[i];
+        if (st && st.running) b.textContent = "🔕"; else b.textContent = "🔔";
         b.onclick = () => {
-          const st = timeStates[i];
-          if (st && st.running) {
-            st.running = false;
-            clearInterval(st.intervalId);
+          const s = timeStates[i];
+          if (s && s.running) {
+            s.running = false;
+            clearInterval(s.intervalId);
             delete timeStates[i];
             b.textContent = "🔔";
             b.classList.remove("bellOn");
+            sessionStorage.setItem("timeStates", JSON.stringify(timeStates));
           } else {
             const tv = document.getElementById("tv" + i);
             const targetMs = parseDuration(tv?.value || "");
             if (!targetMs || targetMs <= 60000) return;
             const remaining = targetMs - 60000;
             timeStates[i] = { endTime: Date.now() + remaining, running: true, intervalId: null };
+            sessionStorage.setItem("timeStates", JSON.stringify(timeStates));
             timeStates[i].intervalId = setInterval(() => {
               if (!timeStates[i] || !timeStates[i].running) return;
               if (Date.now() >= timeStates[i].endTime) {
                 clearInterval(timeStates[i].intervalId);
                 timeStates[i].running = false;
+                delete timeStates[i];
+                sessionStorage.setItem("timeStates", JSON.stringify(timeStates));
                 fireReminder(i);
               }
             }, 50);
