@@ -620,6 +620,7 @@
     function addMonths(iso, months) {
       const d = new Date(iso);
       d.setMonth(d.getMonth() + months);
+      d.setDate(1);
       return d.toISOString().slice(0, 10);
     }
 
