@@ -224,7 +224,12 @@
           frameCount++;
           ctx.drawImage(video, 0, 0, 640, 480);
           const frame = ctx.getImageData(0, 0, 640, 480);
-          ZXingWASM.readBarcodesFromImageData({ data: frame.data, width: frame.width, height: frame.height }, { formats: ["QRCode"], tryHarder: true }).then(results => {
+          // Convert RGBA to grayscale (lum) — IIFE readBarcodesFromImageData expects Lum format
+          const lum = new Uint8Array(frame.data.byteLength / 4);
+          for (let i = 0, j = 0; i < frame.data.length; i += 4, j++) {
+            lum[j] = (frame.data[i] * 299 + frame.data[i+1] * 587 + frame.data[i+2] * 114 + 500) / 1000;
+          }
+          ZXingWASM.readBarcodesFromImageData({ data: lum, width: frame.width, height: frame.height }, { formats: ["QRCode"], tryHarder: true }).then(results => {
             console.log("frame", frameCount, "results:", results);
             if (results[0]?.text) {
               s.cancel = true;
