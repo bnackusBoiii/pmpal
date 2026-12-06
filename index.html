@@ -547,9 +547,9 @@
       // ^FX {key=val} ... ^FX {/key=val}
       // If data[key] == val, remove ^FX wrappers (uncomment content).
       // Otherwise leave the block as-is (already commented, harmless to printer).
-      zpl = zpl.replace(/\^FX\s*\{(\w+)\s*=\s*(\d+)\}\s*([\s\S]*?)\s*\^FX\s*\{\/\1\s*=\s*\2\}/g, (match, key, val) => {
+      zpl = zpl.replace(/\^FX\s*\{(\w+)\s*=\s*(\d+)\}\s*([\s\S]*?)\s*\^FX\s*\{\/\1\s*=\s*\2\}/g, (match, key, val, content) => {
         if (data[key] == +val) {
-          return match[3].split('\n').map(line => {
+          return content.split('\n').map(line => {
             const m = line.match(/^\s*\^FX\s*\{([^}]+)\}\s*$/);
             if (m) return '{' + m[1] + '}';  // tag-only line: remove entire ^FX so Pass 2 can replace
             return line.replace(/^\s*\^FX/, '^');  // command line: keep ^ so it runs
