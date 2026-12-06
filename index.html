@@ -1678,7 +1678,7 @@
         date: record?.date ? (() => { const [y,m,d] = record.date.split("-").map(Number); const dt = new Date(y, m-1, d); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         interval: proc.intervalMonths ?? 0,
         nextDue: record?.nextDue ? (() => { const [y,m,d] = record.nextDue.split("-").map(Number); const dt = new Date(y, m-1, d); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
-        expireDate: record?.nextDue ? (() => { const [y,m,d] = record.nextDue.split("-").map(Number); const dt = new Date(y, m-1, d); dt.setMonth(dt.getMonth() + 1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
+        expireDate: record?.nextDue ? (() => { const [y,m,d] = record.nextDue.split("-").map(Number); const dt = new Date(y, m-1, d); dt.setMonth(dt.getMonth() + 1); dt.setDate(1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         ...saved,
         ...(record?.values || {}),
       };
