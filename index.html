@@ -104,6 +104,21 @@
       dev.gatt.disconnect();
     }
 
+    async function shareZplFiles(items) {        // items: [{name, zpl}] — share files when no paired printer
+      const files = items.map(it => new File([it.zpl], it.name + ".zpl", { type: "text/plain" }));
+      if (navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files }); return; }
+        catch (err) { if (err.name === "AbortError") return; }
+      }
+      for (const f of files) {                  // fallback: download each file
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(f);
+        a.download = f.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+    }
+
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
     const intervals = { quarterly: 3, semiannual: 6, annual: 12, biennial: 24 };
@@ -2026,6 +2041,8 @@
 
       if (!labels.length) return;   // nothing to print
 
+      const noPrinter = !navigator.bluetooth || (await db.getAll("printers")).length === 0;
+
       const ov = document.createElement("div");
       ov.className = "overlay";
       ov.innerHTML = `
@@ -2044,6 +2061,11 @@
       ov.querySelectorAll("[data-lprint]").forEach(b => {
         b.onclick = async () => {
           const l = labels[+b.dataset.lprint];
+          if (noPrinter) {
+            try { await shareZplFiles([{ name: l.name, zpl: formatZpl(l.content, data) }]); }
+            catch (err) { toast("Share failed", true); }
+            return;
+          }
           try {
             toast("Printing...");
             await printZpl(formatZpl(l.content, data));
@@ -2057,6 +2079,13 @@
 
       if (labels.length > 1) {
         ov.querySelector("#mPrintAll").onclick = async () => {
+          if (noPrinter) {
+            try {
+              await shareZplFiles(labels.map(l => ({ name: l.name, zpl: formatZpl(l.content, data) })));
+            } catch (err) { toast("Share failed", true); }
+            ov.remove();
+            return;
+          }
           const db = await dbPromise;
           const printers = await db.getAll("printers");
           let dev;
