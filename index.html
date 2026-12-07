@@ -1768,13 +1768,18 @@
         const printers = await db.getAll("printers");
         const box = document.getElementById("printerList");
         const btn = document.getElementById("printBtn");
+        const pairBtn = document.getElementById("pairPrinter");
         if (printers.length) {
           const p = printers[0];
           box.innerHTML = `<span class="chip">Paired: ${esc(p.name)}</span>`;
           btn.style.display = "inline-block";
+          pairBtn.textContent = "Unpair printer";
+          pairBtn.onclick = unpairPrinter;
         } else {
           box.innerHTML = `<span class="hint">No printer paired</span>`;
           btn.style.display = "none";
+          pairBtn.textContent = "Pair printer";
+          pairBtn.onclick = pairPrinter;
         }
       }
       drawPrinter();
@@ -1815,17 +1820,25 @@
         }
       };
 
-      document.getElementById("pairPrinter").onclick = async () => {
+      async function pairPrinter() {
         const dev = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true, optionalServices: [SVC]
         });
         const name = dev.name || "Unknown printer";
         const db = await dbPromise;
-        const id = crypto.randomUUID();
-        await db.put("printers", { id, name, address: dev.bluetoothAddress || "" });
+        await db.clear("printers");                     // only 1 printer paired at a time
+        await db.put("printers", { id: "paired", name, address: dev.bluetoothAddress || "" });
         toast(`Paired: ${name}`);
         drawPrinter();
-      };
+      }
+
+      async function unpairPrinter() {
+        if (!confirm("Unpair printer?")) return;
+        const db = await dbPromise;
+        await db.clear("printers");
+        toast("Printer unpaired");
+        drawPrinter();
+      }
 
       document.getElementById("printBtn").onclick = async () => {
         const db = await dbPromise;
