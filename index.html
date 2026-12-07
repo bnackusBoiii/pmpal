@@ -320,6 +320,9 @@
         lines.push(["assetData", a.id, "", a.updated || "", JSON.stringify(clean)].map(cell).join(","));
       });
 
+      (await db.getAll("labels")).forEach(l =>
+        lines.push(["label", "", "", "", JSON.stringify({ procedureId: l.procedureId, labelName: l.labelName, content: l.content })].map(cell).join(",")));
+
       return new File([lines.join("\n")], "pmpal-static.csv", { type: "text/csv" });
     }
 
@@ -443,7 +446,7 @@
         if (rows[0]?.[0] !== "type") throw new Error("Not a PM-pal static data file");
 
         const db = await dbPromise;
-        let nProc = 0, nData = 0;
+        let nProc = 0, nData = 0, nLabel = 0;
 
         for (const [type, id, , , data] of rows.slice(1)) {
           if (!data) continue;
@@ -459,11 +462,22 @@
               await db.put("assetData", { ...obj, ...(mine?.snoozed ? { snoozed: mine.snoozed } : {}) });
               nData++;
             }
+          } else if (type === "label") {
+            // imported labels win: overwrite any local label with the same name
+            const keys = await db.getAllKeysFromIndex("labels", "byProcedureId", obj.procedureId);
+            const values = await db.getAllFromIndex("labels", "byProcedureId", obj.procedureId);
+            const dupKeys = keys.filter((_, i) => values[i].labelName === obj.labelName);
+            const first = dupKeys.length ? values[keys.indexOf(dupKeys[0])] : null;
+            if (!first || first.content !== obj.content) {
+              await db.put("labels", { procedureId: obj.procedureId, labelName: obj.labelName, content: obj.content }, dupKeys[0]);
+              for (const k of dupKeys.slice(1)) await db.delete("labels", k);   // collapse local duplicates
+              nLabel++;
+            }
           }
         }
 
         await loadProcs();
-        toast(`Imported ${nProc} procedures, ${nData} asset entries`);
+        toast(`Imported ${nProc} procedures, ${nData} asset entries, ${nLabel} labels`);
       } catch (err) {
         alert("Import failed: " + err);
       }
