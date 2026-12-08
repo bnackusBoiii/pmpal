@@ -756,9 +756,12 @@
     }
 
     function addMonths(iso, months) {
-      const d = new Date(iso);
+      // Date-only strings ("YYYY-MM-DD") parse as UTC midnight, which shifts the
+      // month back a day in negative-offset timezones; parse them as local dates.
+      const dm = /^(\d{4})-(\d{2})-\d{2}$/.exec(iso);
+      const d = dm ? new Date(+dm[1], +dm[2] - 1, 1) : new Date(iso);
+      d.setDate(1); // normalize before setMonth so day-overflow can't skip a month
       d.setMonth(d.getMonth() + months);
-      d.setDate(1);
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
     }
 
@@ -1010,7 +1013,7 @@
      ${snoozed ? `<button id="unsnooze">UNSNOOZE</button>` : ""}
      <label class="field">PM month
        <select id="anchor">
-         <option value="">Not set</option>
+         <option value="">Never due</option>
          ${months.map((m, i) => `<option value="${i + 1}" ${anchorMonth === i + 1 ? "selected" : ""}>${m}</option>`).join("")}
         </select>
      </label>
@@ -1053,10 +1056,17 @@
       app.querySelectorAll("[data-start]").forEach(b => b.onclick = () =>
         runProcedure(asset, procs.find(p => p.id === b.dataset.start)));
 
-      document.getElementById("anchor").onchange = e => {
-        if (!e.target.value) return;
-        const year = data?.pmAnchor ? data.pmAnchor.split("-")[0] : new Date().getFullYear();
-        patchAssetData(asset.id, { pmAnchor: `${year}-${String(e.target.value).padStart(2, "0")}` });
+      document.getElementById("anchor").onchange = async e => {
+        if (!e.target.value) {
+          // "Never due": clear the anchor so this asset never appears due
+          await patchAssetData(asset.id, { pmAnchor: "" });
+        } else {
+          // guard against legacy/garbage anchors (e.g. "none") when reusing the year
+          const year = /^\d{4}-\d\d$/.test(data?.pmAnchor || "") ? data.pmAnchor.split("-")[0] : new Date().getFullYear();
+          await patchAssetData(asset.id, { pmAnchor: `${year}-${String(e.target.value).padStart(2, "0")}` });
+        }
+        await loadDue();
+        showAssetScreen(asset);   // refresh DUE badge / snooze button to match the new anchor
       };
 
       document.getElementById("snooze")?.addEventListener("click", async () => {
