@@ -1397,6 +1397,7 @@
 
             const data = await db.get("assetData", asset.id);
 
+            const nextDue = addMonths(date, proc.intervalMonths);
 
             await db.add("records", {
               assetId: asset.id,
@@ -1404,7 +1405,7 @@
               procedure: proc.id,
               version: proc.version,
               date,
-              nextDue: addMonths(date, proc.intervalMonths),
+              nextDue,
               exported: false,
               values,
               hours,
@@ -1418,7 +1419,7 @@
             const prevValues = data?.values || {};
             await patchAssetData(asset.id, { values: { ...prevValues, ...linked } });
 
-            const rec = { techId, date, procedure: proc.id, version: proc.version, values, hours, toolsUsed };
+            const rec = { techId, date, nextDue, procedure: proc.id, version: proc.version, values, hours, toolsUsed };
             toast("PM saved ✓");
             showAssetScreen(asset);
             showLabelPrompt(asset, proc, rec);
@@ -2032,7 +2033,7 @@
         tech: record?.techId ?? "",
         date: record?.date ? (() => { const d = new Date(record.date); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
         interval: proc.intervalMonths ?? 0,
-        nextDue: record?.nextDue ? (() => { const d = new Date(record.nextDue); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        nextDue: record?.nextDue ? (() => { const [y, m] = record.nextDue.split("-").map(Number); return String(m).padStart(2,"0") + "/" + String(y).toString().slice(-2); })() : "",
         expireDate: record?.nextDue ? (() => { const ds = addMonths(record.nextDue, 1); const [y,m] = ds.split("-").map(Number); const dt = new Date(y, m-1, 1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
         ...saved,
         ...(record?.values || {}),
