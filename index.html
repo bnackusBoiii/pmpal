@@ -762,6 +762,18 @@
       return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
     }
 
+    // Next due month aligned to the asset's anchor month: cycles are fixed,
+    // so the due month is always the next one where (month - anchor) % interval === 0.
+    function anchorNextDue(iso, intervalMonths, pmAnchor) {
+      if (!/^\d{4}-\d\d$/.test(pmAnchor || "") || !(intervalMonths > 0)) return addMonths(iso, intervalMonths);
+      const [ay, am] = pmAnchor.split("-").map(Number);
+      const d = new Date(iso);
+      const anchorIdx = ay * 12 + (am - 1);
+      const curIdx = d.getFullYear() * 12 + d.getMonth();
+      const idx = anchorIdx + intervalMonths * (Math.floor((curIdx - anchorIdx) / intervalMonths) + 1);
+      return `${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}-01`;
+    }
+
     const norm = s => String(s || "").toUpperCase().replace(/,/g, " ").replace(/\s+/g, " ").trim();
 
     function findProcedures(asset) {
@@ -1397,7 +1409,7 @@
 
             const data = await db.get("assetData", asset.id);
 
-            const nextDue = addMonths(date, proc.intervalMonths);
+            const nextDue = anchorNextDue(date, proc.intervalMonths, data?.pmAnchor);
 
             await db.add("records", {
               assetId: asset.id,
