@@ -139,6 +139,17 @@
       steps: [{ key: "notes", kind: "text", required: true, label: "Notes" }]
     };
 
+    // Synthetic record the WO cascade generates for every older open work order
+    // when a PM completes. Hours are the system minimum (0.25), the close
+    // message is constant, and "tools used" is literally "/".
+    const workOrderCloseoutProc = {
+      id: "work-order-closeout", name: "Work Order Closeout", version: 1,
+      intervalMonths: 12, defaultHours: 0.25,
+      locked: true, noSchedule: true,
+      match: [], exportTemplate: "closing to correct",
+      steps: []
+    };
+
     const cardHTML = a => `
   <div class="card ${dueIds.has(a.id) ? "due" : ""}" data-id="${esc(a.id)}">
     ${woCounts[woKey(a.id)] ? `<span class="woBadge">${woCounts[woKey(a.id)]}</span>` : ""}
@@ -709,6 +720,24 @@
       }
     }
 
+    // Open WOs for one asset, oldest assignment date first (text sort on ISO
+    // dates). Each WO carries its store key so callers can delete it once consumed.
+    async function openWorkOrders(assetId) {
+      const db = await dbPromise;
+      const [keys, wos] = await Promise.all([db.getAllKeys("workOrders"), db.getAll("workOrders")]);
+      return keys.map((k, i) => ({ ...wos[i], key: k }))
+        .filter(w => woKey(w.assetId) === woKey(assetId))
+        .sort((a, b) => String(a.assigned || "").localeCompare(String(b.assigned || "")) || String(a.wo || "").localeCompare(String(b.wo || "")));
+    }
+
+    // WOs sharing the newest assignment date. A tie means two procedures with
+    // overlapping PM cycles; the tech must pick which one they are doing.
+    function tiedNewest(open) {
+      if (!open.length) return [];
+      const newest = String(open[open.length - 1].assigned || "");
+      return open.filter(w => String(w.assigned || "") === newest);
+    }
+
     const monthKey = () => {
       const n = new Date();
       return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
@@ -862,7 +891,7 @@
       if (!(await db.get("procedures", "blank"))) await db.put("procedures", blankProc);
       procs = await db.getAll("procedures");
     }
-    const getProc = id => id === serviceOrderProc.id ? serviceOrderProc : procs.find(p => p.id === id);
+    const getProc = id => id === serviceOrderProc.id ? serviceOrderProc : id === workOrderCloseoutProc.id ? workOrderCloseoutProc : procs.find(p => p.id === id);
 
     async function setSnooze(id, on) {
       const db = await dbPromise;
@@ -1230,6 +1259,13 @@
           <input id="techId" autocapitalize="characters" autocorrect="off" spellcheck="false"
           value="${esc(existing?.techId ?? localStorage.getItem("techId") ?? "")}">
         </label>
+        ${!existing && !proc.noSchedule && tiedNewest(await openWorkOrders(asset.id)).length > 1
+          ? `<label class="field">Work order
+              <select id="woPick">
+                ${tiedNewest(await openWorkOrders(asset.id)).map(w => `<option value="${esc(w.wo)}">${esc(w.wo)}${w.assigned ? " · assigned " + esc(String(w.assigned).slice(0, 10)) : ""}</option>`).join("")}
+              </select>
+            </label>`
+          : ""}
         ${fields}
         <h3>Equipment used</h3>
         <div id="toolsBox"></div>
@@ -1493,6 +1529,26 @@
             // NEW: add a record, then remember the per-asset values
             const date = new Date().toISOString();
 
+            // Scheduled PMs consume an open work order for the asset; service
+            // orders and other no-schedule procedures never touch the WO list.
+            // When the newest assignment date is unique, cascade: the newest WO
+            // attaches to this record and every older open WO becomes a closeout
+            // record. Tied newest dates mean two overlapping procedures, so the
+            // tech picks one and nothing cascades.
+            let attachedWo = null;
+            let cascade = [];
+            if (!proc.noSchedule) {
+              const open = await openWorkOrders(asset.id);
+              const tied = tiedNewest(open);
+              if (tied.length === 1) {
+                attachedWo = tied[0];
+                cascade = open.slice(0, open.length - 1);
+              } else if (tied.length > 1) {
+                const pick = document.getElementById("woPick");
+                attachedWo = tied.find(w => w.wo === pick?.value) || tied[0];
+              }
+            }
+
             const data = await db.get("assetData", asset.id);
 
             const nextDue = anchorNextDue(date, proc.intervalMonths, data?.pmAnchor);
@@ -1507,8 +1563,33 @@
               exported: false,
               values,
               hours,
-              toolsUsed
+              toolsUsed,
+              wo: attachedWo?.wo ?? "",
+              woAssigned: attachedWo?.assigned ?? ""
             });
+
+            if (attachedWo) await db.delete("workOrders", attachedWo.key);
+
+            // Cascade close: every older open WO for this asset gets a closeout
+            // record (0.25 h, "closing to correct", tools "/") and leaves the
+            // open WO list.
+            for (const w of cascade) {
+              await db.add("records", {
+                assetId: asset.id,
+                techId,
+                procedure: workOrderCloseoutProc.id,
+                version: 1,
+                date,
+                nextDue: "",
+                exported: false,
+                values: {},
+                hours: 0.25,
+                toolsUsed: ["/"],
+                wo: w.wo,
+                woAssigned: w.assigned || ""
+              });
+              await db.delete("workOrders", w.key);
+            }
 
             const linked = {};
             proc.steps.forEach(s => {
@@ -1518,7 +1599,7 @@
             await patchAssetData(asset.id, { values: { ...prevValues, ...linked } });
 
             const rec = { techId, date, nextDue, procedure: proc.id, version: proc.version, values, hours, toolsUsed };
-            toast("PM saved ✓");
+            toast(cascade.length ? `PM saved ✓ · ${cascade.length} older WO${cascade.length > 1 ? "s" : ""} closed out` : "PM saved ✓");
             showAssetScreen(asset);
             showLabelPrompt(asset, proc, rec);
           }
@@ -1747,7 +1828,11 @@
         }
         if (!b || b.dataset.del === undefined) return;
         if (!confirm("Delete this record?")) return;
-        await (await dbPromise).delete("records", +b.dataset.del);
+        const db = await dbPromise;
+        const rec = await db.get("records", +b.dataset.del);
+        await db.delete("records", +b.dataset.del);
+        // A deleted record hands its work order back to the WO list.
+        if (rec?.wo) await db.add("workOrders", { wo: rec.wo, assetId: rec.assetId, assigned: rec.woAssigned || "" });
         showRecordsScreen();
       };
     }
