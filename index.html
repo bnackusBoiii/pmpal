@@ -141,6 +141,7 @@
 
     const cardHTML = a => `
   <div class="card ${dueIds.has(a.id) ? "due" : ""}" data-id="${esc(a.id)}">
+    ${woCounts[woKey(a.id)] ? `<span class="woBadge">${woCounts[woKey(a.id)]}</span>` : ""}
     <div class="info">
       <div class="id">${esc(a.id)}</div>
       <div class="desc">${esc(a.description)}</div>
@@ -427,6 +428,62 @@
       return new File([bytes], `closeout-${new Date().toISOString().slice(0, 10)}.xlsx`,
         { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     }
+    // Excel dates arrive as serial numbers (raw:true); normalize to ISO text
+    // so the cascade can sort by date string. Non-date values pass through.
+    function normalizeAssigned(v) {
+      const s = String(v ?? "").trim();
+      const n = Number(s);
+      if (s && Number.isFinite(n) && n > 20000) {   // ~1954 onward; real WOs are 2021+
+        const d = XLSX.SSF.parse_date_code(n);
+        if (d) {
+          const p2 = x => String(x).padStart(2, "0");
+          return `${d.y}-${p2(d.m)}-${p2(d.d)}T${p2(d.H)}:${p2(d.M)}:${p2(d.S)}`;
+        }
+      }
+      return s;
+    }
+
+    async function importWorkOrders(file) {
+      try {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: "array" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: true });
+        if (!rows.length) throw new Error("No rows found");
+
+        // Map columns by header name; WOs stay text to preserve any leading zeros
+        const findCol = (candidates) => {
+          const headers = Object.keys(rows[0]);
+          return headers.find(h => candidates.some(c => h.trim().toLowerCase() === c)) || "";
+        };
+        const woCol = findCol(["wo#", "wo"]);
+        const assetCol = findCol(["asset #", "asset"]);
+        const dateCol = findCol(["date created", "date"]);
+        if (!woCol || !assetCol) throw new Error("Expected columns WO# and Asset #");
+
+        const seen = new Set();
+        const cleaned = [];
+        for (const r of rows) {
+          const wo = String(r[woCol] ?? "").trim();
+          const assetId = String(r[assetCol] ?? "").trim();
+          if (!wo || !assetId || seen.has(wo)) continue;   // dedupe within the file
+          seen.add(wo);
+          cleaned.push({ wo, assetId, assigned: normalizeAssigned(dateCol ? r[dateCol] : "") });
+        }
+        if (!cleaned.length) throw new Error("No usable rows");
+
+        // Replace, don't append: the master system clears WOs as techs close
+        // them, so a fresh export is the current truth.
+        const db = await dbPromise;
+        const tx = db.transaction("workOrders", "readwrite");
+        await tx.store.clear();
+        for (const wo of cleaned) await tx.store.add(wo);
+        await tx.done;
+        toast(`Imported ${cleaned.length} work orders`);
+      } catch (err) {
+        alert("Work order import failed: " + err);
+      }
+    }
+
     async function reimportAssets(file) {
       try {
         const rows = parseAssetCSV(await file.text());
@@ -641,6 +698,17 @@
       }
     }
 
+    const woKey = id => String(id ?? "").trim().toUpperCase();
+
+    async function loadWoCounts() {
+      const wos = await (await dbPromise).getAll("workOrders");
+      woCounts = {};
+      for (const w of wos) {
+        const k = woKey(w.assetId);
+        woCounts[k] = (woCounts[k] || 0) + 1;
+      }
+    }
+
     const monthKey = () => {
       const n = new Date();
       return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
@@ -755,24 +823,23 @@
       setTimeout(() => t.remove(), 2200);
     }
 
+    // Pure calendar math on the "YYYY-MM" prefix of the date string.
+    // No Date objects, no timezones — only years, months, days matter.
     function addMonths(iso, months) {
-      // Date-only strings ("YYYY-MM-DD") parse as UTC midnight, which shifts the
-      // month back a day in negative-offset timezones; parse them as local dates.
-      const dm = /^(\d{4})-(\d{2})-\d{2}$/.exec(iso);
-      const d = dm ? new Date(+dm[1], +dm[2] - 1, 1) : new Date(iso);
-      d.setDate(1); // normalize before setMonth so day-overflow can't skip a month
-      d.setMonth(d.getMonth() + months);
-      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
+      const [y, m] = String(iso).slice(0, 7).split("-").map(Number);
+      const idx = (y * 12 + (m - 1)) + months;
+      return `${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}-01`;
     }
 
     // Next due month aligned to the asset's anchor month: cycles are fixed,
     // so the due month is always the next one where (month - anchor) % interval === 0.
+    // Same pure-calendar approach as addMonths (no Date objects).
     function anchorNextDue(iso, intervalMonths, pmAnchor) {
-      if (!/^\d{4}-\d\d$/.test(pmAnchor || "") || !(intervalMonths > 0)) return addMonths(iso, intervalMonths);
-      const [ay, am] = pmAnchor.split("-").map(Number);
-      const d = new Date(iso);
-      const anchorIdx = ay * 12 + (am - 1);
-      const curIdx = d.getFullYear() * 12 + d.getMonth();
+      const pm = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(pmAnchor || "");
+      if (!pm || !(intervalMonths > 0)) return addMonths(iso, intervalMonths);
+      const [y, m] = String(iso).slice(0, 7).split("-").map(Number);
+      const anchorIdx = Number(pm[1]) * 12 + (Number(pm[2]) - 1);
+      const curIdx = y * 12 + (m - 1);
       const idx = anchorIdx + intervalMonths * (Math.floor((curIdx - anchorIdx) / intervalMonths) + 1);
       return `${Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}-01`;
     }
@@ -811,7 +878,7 @@
     //  ██████╔╝██║  ██║   ██║   ██║  ██║██████╔╝██║  ██║███████║███████╗
     //  ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝
 
-    const dbPromise = idb.openDB("pmpal", 7, {
+    const dbPromise = idb.openDB("pmpal", 8, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) db.createObjectStore("assets", { keyPath: "id" });
         if (oldVersion < 2) db.createObjectStore("records", { autoIncrement: true });
@@ -823,6 +890,11 @@
           store.createIndex("byProcedureId", "procedureId");
         }
         if (oldVersion < 7) db.createObjectStore("printers", { keyPath: "id" });
+        if (oldVersion < 8) {
+          const store = db.createObjectStore("workOrders", { autoIncrement: true });
+          store.createIndex("byAsset", "assetId");
+          store.createIndex("byWo", "wo");
+        }
       }
     });
 
@@ -892,6 +964,7 @@
     let all = [];
     let dueIds = new Set();
     let dueProcs = {};   // asset id -> Set of procedure ids due this month
+    let woCounts = {};   // asset id -> open work order count
 
     async function showHomeScreen() {
       stopScan();
@@ -947,6 +1020,7 @@
 
 
       await loadDue();
+      await loadWoCounts();
 
 
       runSearch("");
@@ -969,6 +1043,7 @@
 
     async function showAssetScreen(asset) {
       stopScan();
+      await loadWoCounts();
 
       const db = await dbPromise;
       const photo = await db.get("photos", asset.id);
@@ -1007,6 +1082,7 @@
           <p>${esc(asset.location)}</p>
         </div>
         ${isDue ? `<span class="dueBadge">DUE THIS MONTH</span>` : ""}
+        ${woCounts[woKey(asset.id)] ? `<span class="woBadge" title="Open work orders">${woCounts[woKey(asset.id)]}</span>` : ""}
      </div>
      ${hasAssetLabel ? `<button class="pmBtn" id="assetLabel"><span class="pmText"><b>Asset ID Label</b></span></button>` : ""}
      ${isDue ? `<button id="snooze">SNOOZE</button>` : ""}
@@ -1690,6 +1766,7 @@
     <button id="expStatic">Export static data</button>
     <label class="fileBtn">Import static data <input type="file" accept=".csv" id="impStatic" hidden></label>
     <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
+    <label class="fileBtn">Import work orders <input type="file" accept=".xls,.xlsx" id="impWorkOrders" hidden></label>
     <button id="expImages">Export images (ZIP)</button>
     <label class="fileBtn">Import images (ZIP) <input type="file" accept=".zip" id="impPhotos" hidden></label>
     <h3>Labels</h3>
@@ -1737,6 +1814,11 @@
       document.getElementById("impAssets").onchange = e => {
         if (!confirm("Replace this phone's asset list?")) { e.target.value = ""; return; }
         reimportAssets(e.target.files[0]);
+      };
+
+      document.getElementById("impWorkOrders").onchange = e => {
+        importWorkOrders(e.target.files[0]);
+        e.target.value = "";
       };
 
       document.getElementById("uploadDefaultLabel").onchange = async e => {
@@ -2053,10 +2135,10 @@
       const data = {
         id: asset.id,
         tech: record?.techId ?? "",
-        date: record?.date ? (() => { const d = new Date(record.date); return String(d.getMonth()+1).padStart(2,"0") + "/" + String(d.getDate()).padStart(2,"0") + "/" + String(d.getFullYear()).toString().slice(-2); })() : "",
+        date: record?.date ? (() => { const [y, m, d] = record.date.slice(0, 10).split("-"); return m + "/" + d + "/" + y.slice(-2); })() : "",
         interval: proc.intervalMonths ?? 0,
         nextDue: record?.nextDue ? (() => { const [y, m] = record.nextDue.split("-").map(Number); return String(m).padStart(2,"0") + "/" + String(y).toString().slice(-2); })() : "",
-        expireDate: record?.nextDue ? (() => { const ds = addMonths(record.nextDue, 1); const [y,m] = ds.split("-").map(Number); const dt = new Date(y, m-1, 1); return String(dt.getMonth()+1).padStart(2,"0") + "/" + String(dt.getDate()).padStart(2,"0") + "/" + String(dt.getFullYear()).toString().slice(-2); })() : "",
+        expireDate: record?.nextDue ? (() => { const [y, m] = addMonths(record.nextDue, 1).split("-").map(Number); return String(m).padStart(2, "0") + "/01/" + String(y).slice(-2); })() : "",
         ...saved,
         ...(record?.values || {}),
       };

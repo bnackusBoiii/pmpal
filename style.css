@@ -46,6 +46,7 @@ button {
 }
 
 .card {
+  position: relative;
   background-size: cover;
   background-position: center;
   border-radius: 12px;
@@ -75,6 +76,23 @@ button {
 .card.due {
   background-color: var(--due);
   background-image: linear-gradient(var(--due), var(--due)), var(--photo);
+}
+
+.woBadge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  min-width: 22px;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: var(--due-edge);
+  color: var(--due-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
 }
 
 #snooze {
