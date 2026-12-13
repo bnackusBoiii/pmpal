@@ -609,6 +609,49 @@
       }
     }
 
+    async function exportAllZip() {
+      try {
+        toast("Building zip...");
+        const db = await dbPromise;
+        const zip = new JSZip();
+        const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+        // 1. assets.csv — same format parseAssetCSV expects
+        const assets = await db.getAll("assets");
+        if (assets.length) {
+          const assetLines = [["id", "description", "location"].map(cell).join(",")];
+          assets.forEach(a => assetLines.push([a.id, a.description, a.location].map(cell).join(",")));
+          zip.file("assets.csv", assetLines.join("\n"));
+        }
+
+        // 2. static.csv — reuse the existing export
+        zip.file("static.csv", await (await buildStaticCSV()).text());
+
+        // 3. work-orders.xlsx — columns the WO importer looks for
+        const wos = await db.getAll("workOrders");
+        if (wos.length) {
+          const rows = wos.map(w => ({ "WO#": w.wo, "Asset #": w.assetId, "Date Created": w.assigned || "" }));
+          const ws = XLSX.utils.json_to_sheet(rows);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+          zip.file("work-orders.xlsx", XLSX.write(wb, { bookType: "xlsx", type: "array" }));
+        }
+
+        // 4. photos — same naming importPhotos/importAllZip expects
+        const photoKeys = await db.getAllKeys("photos");
+        for (const k of photoKeys) {
+          const dataUrl = await db.get("photos", k);
+          zip.file(encodeURIComponent(k) + ".jpg", dataUrl.split(",")[1], { base64: true });
+        }
+
+        const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+        askShare(new File([blob], "pmpal-all.pmpal", { type: "application/x-pmpal" }));
+        toast(`Exported ${assets.length} assets, ${wos.length} work orders, ${photoKeys.length} photos`);
+      } catch (err) {
+        alert("Export failed: " + err);
+      }
+    }
+
     async function importPhotos(file) {
       try {
         const zip = await JSZip.loadAsync(file);
@@ -627,6 +670,151 @@
         toast(`Added ${added} photos, skipped ${skipped}`);
       } catch (err) {
         alert("Import failed: " + err);
+      }
+    }
+
+    //  ███████╗ ██████╗ ██████╗ ███████╗███████╗███╗   ██╗███████╗
+    // ██╔════╝██╔═══██╗██╔══██╗██╔════╝██╔════╝████╗  ██║██╔════╝
+    // ██║     ██║   ██║██████╔╝█████╗  █████╗  ██╔██╗ ██║███████╗
+    // ██║     ██║   ██║██╔══██╗██╔══╝  ██╔══╝  ██║╚██╗██║╚════██║
+    // ╚██████╗╚██████╔╝██║  ██║███████╗███████╗██║ ╚████║███████║
+    //  ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
+
+
+    async function importAllZip(file) {
+      try {
+        app.innerHTML = "<p>Importing all...</p>";
+        const zip = await JSZip.loadAsync(file);
+        const db = await dbPromise;
+
+        let added = 0, skipped = 0;
+
+        // Step 1: assets.csv (must come first — everything else references asset IDs)
+        const assetsEntry = zip.file("assets.csv");
+        if (assetsEntry) {
+          toast("Importing assets...");
+          const rows = parseAssetCSV(await assetsEntry.async("string"));
+          if (!rows.length) throw new Error("assets.csv has no rows");
+          const tx = db.transaction("assets", "readwrite");
+          await tx.store.clear();
+          rows.forEach(r => tx.store.put(r));
+          await tx.done;
+          toast(`Assets imported: ${rows.length}`);
+        } else {
+          toast("No assets.csv in zip — skipped", true);
+        }
+
+        // Step 2: static.csv (procedures, assetData, labels)
+        const staticEntry = zip.file("static.csv");
+        if (staticEntry) {
+          toast("Importing static data...");
+          const rows = parseCSV(await staticEntry.async("string"));
+          if (rows[0]?.[0] !== "type") throw new Error("static.csv has wrong header");
+          let nProc = 0, nData = 0, nLabel = 0;
+
+          for (const [type, id, , , data] of rows.slice(1)) {
+            if (!data) continue;
+            const obj = JSON.parse(data);
+
+            if (type === "procedure") {
+              const mine = await db.get("procedures", obj.id);
+              if (!mine || obj.version > mine.version) { await db.put("procedures", obj); nProc++; }
+            } else if (type === "assetData") {
+              const mine = await db.get("assetData", obj.id);
+              if (!mine || (obj.updated || "") > (mine.updated || "")) {
+                await db.put("assetData", { ...obj, ...(mine?.snoozed ? { snoozed: mine.snoozed } : {}) });
+                nData++;
+              }
+            } else if (type === "label") {
+              const keys = await db.getAllKeysFromIndex("labels", "byProcedureId", obj.procedureId);
+              const values = await db.getAllFromIndex("labels", "byProcedureId", obj.procedureId);
+              const dupKeys = keys.filter((_, i) => values[i].labelName === obj.labelName);
+              const first = dupKeys.length ? values[keys.indexOf(dupKeys[0])] : null;
+              if (!first || first.content !== obj.content) {
+                await db.put("labels", { procedureId: obj.procedureId, labelName: obj.labelName, content: obj.content }, dupKeys[0]);
+                for (const k of dupKeys.slice(1)) await db.delete("labels", k);
+                nLabel++;
+              }
+            }
+          }
+
+          await loadProcs();
+          toast(`Static data: ${nProc} procedures, ${nData} asset entries, ${nLabel} labels`);
+        } else {
+          toast("No static.csv in zip — skipped", true);
+        }
+
+        // Step 3: work orders (XLS or XLSX)
+        const woEntry = zip.file("work-orders.xls") || zip.file("work-orders.xlsx");
+        if (woEntry) {
+          toast("Importing work orders...");
+          const buf = await woEntry.async("arraybuffer");
+          const wb = XLSX.read(buf, { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: true });
+          if (!rows.length) throw new Error("work-orders file has no rows");
+
+          const findCol = (candidates) => {
+            const headers = Object.keys(rows[0]);
+            return headers.find(h => candidates.some(c => h.trim().toLowerCase() === c)) || "";
+          };
+          const woCol = findCol(["wo#", "wo"]);
+          const assetCol = findCol(["asset #", "asset"]);
+          const dateCol = findCol(["date created", "date"]);
+          if (!woCol || !assetCol) throw new Error("Expected columns WO# and Asset #");
+
+          const seen = new Set();
+          const cleaned = [];
+          for (const r of rows) {
+            const wo = String(r[woCol] ?? "").trim();
+            const assetId = String(r[assetCol] ?? "").trim();
+            if (!wo || !assetId || seen.has(wo)) continue;
+            seen.add(wo);
+            cleaned.push({ wo, assetId, assigned: normalizeAssigned(dateCol ? r[dateCol] : "") });
+          }
+          if (!cleaned.length) throw new Error("No usable work order rows");
+
+          const tx = db.transaction("workOrders", "readwrite");
+          await tx.store.clear();
+          for (const wo of cleaned) await tx.store.add(wo);
+          await tx.done;
+
+          // Anchor alignment: same logic as importWorkOrders
+          const latestMonth = {};
+          for (const w of cleaned) {
+            const ym = String(w.assigned).slice(0, 7);
+            if (!/^\d{4}-\d\d$/.test(ym)) continue;
+            if (!latestMonth[w.assetId] || ym > latestMonth[w.assetId]) latestMonth[w.assetId] = ym;
+          }
+          let aligned = 0;
+          for (const [assetId, ym] of Object.entries(latestMonth)) {
+            if (!(await db.get("assets", assetId))) continue;
+            const data = (await db.get("assetData", assetId)) || {};
+            const cur = /^\d{4}-\d\d$/.test(data.pmAnchor || "") ? data.pmAnchor.split("-")[1] : "";
+            if (cur === ym.slice(5, 7)) continue;
+            const year = /^\d{4}-\d\d$/.test(data.pmAnchor || "") ? data.pmAnchor.split("-")[0] : new Date().getFullYear();
+            await patchAssetData(assetId, { pmAnchor: `${year}-${ym.slice(5, 7)}` });
+            aligned++;
+          }
+          toast(`Work orders: ${cleaned.length} imported · ${aligned} anchors aligned`);
+        } else {
+          toast("No work orders file in zip — skipped", true);
+        }
+
+        // Step 4: photos (from zip entries)
+        for (const entry of Object.values(zip.files)) {
+          if (entry.dir || !entry.name.endsWith(".jpg")) continue;
+          const id = decodeURIComponent(entry.name.slice(0, -4));
+          if (await db.getKey("photos", id) !== undefined) { skipped++; continue; }
+          const b64 = await entry.async("base64");
+          await db.put("photos", "data:image/jpeg;base64," + b64, id);
+          added++;
+        }
+        if (added || skipped) toast(`Photos: ${added} added, ${skipped} skipped`);
+
+        toast("Import all complete");
+        showHomeScreen();
+      } catch (err) {
+        app.innerHTML = `<p>Import failed</p><p class="hint">${err.message}</p><button onclick="showToolsScreen()">← Back</button>`;
       }
     }
 
@@ -1889,6 +2077,8 @@
     <button id="recordsBtn">Records</button>
     <button id="procList">Procedures</button>
     <h3>Data</h3>
+    <button id="expAll">Export all (.pmpal)</button>
+    <label class="fileBtn">Import all (.pmpal) <input type="file" accept=".pmpal,.zip" id="impAll" hidden></label>
     <button id="expStatic">Export static data</button>
     <label class="fileBtn">Import static data <input type="file" accept=".csv" id="impStatic" hidden></label>
     <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
@@ -1944,6 +2134,13 @@
 
       document.getElementById("impWorkOrders").onchange = e => {
         importWorkOrders(e.target.files[0]);
+        e.target.value = "";
+      };
+
+      document.getElementById("expAll").onclick = exportAllZip;
+
+      document.getElementById("impAll").onchange = e => {
+        importAllZip(e.target.files[0]);
         e.target.value = "";
       };
 
@@ -2369,7 +2566,15 @@
       }
     }
 
-    boot();
+    const bootDone = boot();
+
+    // Files the OS hands the installed PWA (e.g. a .pmpal opened from an email) arrive via launchQueue
+    if ("launchQueue" in navigator) {
+      navigator.launchQueue.setConsumer(async params => {
+        await bootDone;
+        for (const f of params.files || []) await importAllZip(f);
+      });
+    }
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
   </script>
