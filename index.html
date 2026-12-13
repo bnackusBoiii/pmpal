@@ -530,6 +530,7 @@
         await tx.done;
 
         toast(`Imported ${rows.length} assets`);
+        touch();
         showHomeScreen();
       } catch (err) {
         alert("Import failed, nothing changed: " + err);
@@ -583,6 +584,7 @@
         }
 
         await loadProcs();
+        touch();
         toast(`Imported ${nProc} procedures, ${nData} asset entries, ${nLabel} labels`);
       } catch (err) {
         alert("Import failed: " + err);
@@ -811,6 +813,7 @@
         }
         if (added || skipped) toast(`Photos: ${added} added, ${skipped} skipped`);
 
+        touch();
         toast("Import all complete");
         showHomeScreen();
       } catch (err) {
@@ -833,6 +836,7 @@
       const db = await dbPromise;
       const prev = (await db.get("assetData", id)) || { id };
       await db.put("assetData", { ...prev, ...patch, updated: new Date().toISOString() });
+      touch();
     }
 
     function shrinkPhoto(file, maxW = 320) {
@@ -891,7 +895,8 @@
 
     async function loadDue() {
       const db = await dbPromise;
-      const [data, recs] = await Promise.all([db.getAll("assetData"), db.getAll("records")]);
+      const [data, recs, assets] = await Promise.all([db.getAll("assetData"), db.getAll("records"), db.getAll("assets")]);
+      const assetsById = new Map(assets.map(a => [a.id, a]));
       const now = new Date();
       const nowIdx = now.getFullYear() * 12 + now.getMonth();
 
@@ -903,7 +908,7 @@
       for (const d of data) {
         if (!/^\d{4}-\d\d$/.test(d.pmAnchor || "")) continue;   // skips "none" and unset
         if (d.snoozed === monthKey()) continue;                  // snooze clears all of them
-        const asset = await db.get("assets", d.id);
+        const asset = assetsById.get(d.id);
         if (!asset) continue;
 
         const [y, m] = d.pmAnchor.split("-");
@@ -918,6 +923,7 @@
           dueIds.add(d.id);
         }
       }
+      saveDueCache();
     }
 
     const woKey = id => String(id ?? "").trim().toUpperCase();
@@ -1127,6 +1133,7 @@
       const prev = (await db.get("assetData", id)) || { id };
       if (on) prev.snoozed = monthKey(); else delete prev.snoozed;
       await db.put("assetData", prev);   // no `updated` change on purpose
+      touch();
     }
 
     //  ██████╗  █████╗ ████████╗ █████╗ ██████╗  █████╗ ███████╗███████╗
@@ -1201,6 +1208,7 @@
       const tx = db.transaction("assets", "readwrite");
       rows.forEach(r => tx.store.put(r));
       await tx.done;
+      touch();
       boot();
     }
 
@@ -1277,7 +1285,7 @@
       document.getElementById("gear").onclick = () => { stopScan(); showToolsScreen(); };
 
 
-      await loadDue();
+      if (!dueCacheFresh()) await loadDue();
       await loadWoCounts();
 
 
@@ -1750,6 +1758,7 @@
               version: proc.version,
               edited: new Date().toISOString()
             }, key);
+            touch();
 
             toast("Record updated ✓");
             goBack();
@@ -2060,6 +2069,7 @@
         const db = await dbPromise;
         const rec = await db.get("records", +b.dataset.del);
         await db.delete("records", +b.dataset.del);
+        touch();
         // A deleted record hands its work order back to the WO list.
         if (rec?.wo) await db.add("workOrders", { wo: rec.wo, assetId: rec.assetId, assigned: rec.woAssigned || "" });
         showRecordsScreen();
