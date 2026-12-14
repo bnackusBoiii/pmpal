@@ -2673,8 +2673,12 @@
           if (!allLabels.length) { toast("No labels stored", true); return; }
           const parts = [];
           for (const l of allLabels) {
-            for (let yr = 0; yr < dateGraphics.length; yr++) {
-              parts.push(formatZpl(l.content, { expireYear: yr }));
+            if (l.procedureId === "__default__") {
+              for (let yr = 0; yr < dateGraphics.length; yr++) {
+                parts.push(formatZpl(l.content, { expireYear: yr }));
+              }
+            } else {
+              parts.push(formatZpl(l.content, {}));
             }
           }
           await printZpl(parts.join("\n"));
