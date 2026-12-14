@@ -2670,9 +2670,14 @@
           toast("Printing...");
           const db = await dbPromise;
           const allLabels = await db.getAll("labels");
-          const zpl = allLabels.map(l => l.content).join("\n");
-          const yearGraphics = dateGraphics.join("\n");
-          await printZpl(zpl + "\n" + yearGraphics);
+          if (!allLabels.length) { toast("No labels stored", true); return; }
+          const parts = [];
+          for (const l of allLabels) {
+            for (let yr = 0; yr < dateGraphics.length; yr++) {
+              parts.push(formatZpl(l.content, { expireYear: yr }));
+            }
+          }
+          await printZpl(parts.join("\n"));
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;  // closed the picker
