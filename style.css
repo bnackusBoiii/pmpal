@@ -225,6 +225,23 @@ input:not([type]) {
   flex: none;
 }
 
+.stepRow .grip {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 18px;
+  color: #aaa;
+  cursor: grab;
+  user-select: none;
+  padding: 4px;
+}
+
+.stepRow .grip:active {
+  cursor: grabbing;
+  color: #666;
+}
+
 .stepRow .req input {
   width: 24px;
   height: 24px;

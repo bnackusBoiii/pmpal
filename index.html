@@ -2263,6 +2263,65 @@
         draw();
       }
 
+      function wireDrag() {
+      /**
+       * Wire up drag-and-drop handlers on procedure step rows.
+       * Supports mouse drag (via grip handle) and touch long-press drag.
+       */
+        let draggedIndex = null;
+        let dropTargetIndex = null;
+
+        app.querySelectorAll(".stepRow").forEach(row => {
+          const grip = row.querySelector(".grip");
+          if (!grip) return;
+
+          // Mouse drag
+          row.addEventListener("dragstart", e => {
+            draggedIndex = +row.dataset.i;
+            dropTargetIndex = null;
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", draggedIndex);
+            row.style.opacity = "0.5";
+          });
+
+          row.addEventListener("dragend", e => {
+            if (dropTargetIndex !== null && dropTargetIndex !== draggedIndex) {
+              syncTop();
+              move(draggedIndex, dropTargetIndex);
+            }
+            draggedIndex = null;
+            dropTargetIndex = null;
+            row.style.opacity = "1";
+          });
+
+          row.addEventListener("dragover", e => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            dropTargetIndex = +row.dataset.i;
+          });
+
+          // Touch drag (tap the grip and drag)
+          grip.addEventListener("touchstart", e => {
+            draggedIndex = +row.dataset.i;
+            dropTargetIndex = null;
+          });
+
+          grip.addEventListener("touchmove", e => {
+            e.preventDefault();
+            dropTargetIndex = +row.dataset.i;
+          });
+
+          grip.addEventListener("touchend", e => {
+            if (draggedIndex !== null && dropTargetIndex !== null && dropTargetIndex !== draggedIndex) {
+              syncTop();
+              move(draggedIndex, dropTargetIndex);
+            }
+            draggedIndex = null;
+            dropTargetIndex = null;
+          });
+        });
+      }
+
       function draw() {
       /**
        * Redraw the procedure items list in the editor after changes.
@@ -2285,7 +2344,8 @@
             ${holders.map(h => `<span class="chip" data-ph="${h}">{${h}}</span>`).join("")}
           </div>
           ${p.steps.map((s, i) => `
-            <div class="stepRow">
+            <div class="stepRow" draggable="true">
+              <span class="grip" data-grip="${i}">⠿</span>
               ${s.kind === "instruction"
             ? `<textarea class="lbl" rows="5" data-i="${i}" data-f="label">${esc(s.label)}</textarea>`
             : `<input class="lbl" data-i="${i}" data-f="label" value="${esc(s.label)}">`}
@@ -2414,6 +2474,7 @@
 
       }
       draw();
+      wireDrag();
     }
 
     /**
