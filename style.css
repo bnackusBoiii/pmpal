@@ -127,6 +127,19 @@ button {
   color: #eee;
 }
 
+.card .btns {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.card .btns button.sq {
+  width: 44px;
+  padding: 10px 0;
+  margin: 0;
+  background: #6b7280;
+}
+
 
 /* shared */
 button {

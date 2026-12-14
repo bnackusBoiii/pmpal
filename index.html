@@ -31,6 +31,10 @@
 
     let currentGoBack = () => { };
 
+    /**
+     * Set the callback invoked when the user presses the browser's back button.
+     * @param {Function} fn - The function to call on back navigation.
+     */
     function setGoBack(fn) {
       currentGoBack = fn;
     }
@@ -80,6 +84,12 @@
 ^FO227,80^GB142,117,4,B,3^FS
 ^XZ`;
 
+    /**
+     * Print a ZPL label string to a Bluetooth printer.
+     * Must be called from a user gesture (button tap) because requestDevice
+     * requires one.
+     * @param {string} zpl - The ZPL label string to send.
+     */
     async function printZpl(zpl) {              // must run from a button tap
       const db = await dbPromise;
       const printers = await db.getAll("printers");
@@ -104,6 +114,11 @@
       dev.gatt.disconnect();
     }
 
+    /**
+     * Share or download ZPL label files when no Bluetooth printer is available.
+     * Attempts the Web Share API first; falls back to downloading each file.
+     * @param {Array<{name: string, zpl: string}>} items - Label name/ZPL pairs.
+     */
     async function shareZplFiles(items) {        // items: [{name, zpl}] — share files when no paired printer
       const files = items.map(it => new File([it.zpl], it.name + ".zpl", { type: "text/plain" }));
       if (navigator.canShare && navigator.canShare({ files })) {
@@ -119,6 +134,11 @@
       }
     }
 
+    /**
+     * Escape HTML special characters in a string.
+     * @param {string} t - The text to escape.
+     * @returns {string} The HTML-escaped string.
+     */
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
     const intervals = { quarterly: 3, semiannual: 6, annual: 12, biennial: 24 };
@@ -163,6 +183,10 @@
     let scanner = null, scanBtn = null;
     let _wasmReady = null;
 
+    /**
+     * Stop the active barcode scanner: halt the camera stream, cancel the
+     * scan session, clear the reader display, and reset the scan button.
+     */
     async function stopScan() {
       if (!scanner) return;
       toast("Scan stopped", false);
@@ -175,6 +199,14 @@
       if (scanBtn) scanBtn.textContent = "Scan";
       scanBtn = null;
     }
+    /**
+     * Start a live barcode/QR scanner using the device camera and ZXing WASM.
+     * Displays a video preview in the given element, continuously frames until
+     * a barcode is found, then calls onText with the decoded text.
+     * @param {string} readerId - DOM element ID where the video preview is shown.
+     * @param {HTMLElement} btn - The cancel button element.
+     * @param {Function} onText - Callback invoked when a barcode is detected.
+     */
 
     async function startScan(readerId, btn, onText) {
       scanBtn = btn;
@@ -248,6 +280,10 @@
 
         let frameCount = 0;
         let busy = false;
+        /**
+         * Frame callback for the barcode scanner video feed. Draws each frame to canvas
+         * and triggers processing if not already busy. Cancels if scanner is cancelled.
+         */
         function scanFrame() {
           if (s.cancel) return;
           frameCount++;
@@ -275,8 +311,17 @@
       }
     }
 
+    /**
+     * Touch the localStorage timestamp to keep the app's service worker
+     * cache fresh. Sets `dbVersion` to the current epoch time.
+     */
     function touch() { try { localStorage.setItem("dbVersion", String(Date.now())); } catch { } }
 
+    /**
+     * Persist the current set of due items and their procedures to localStorage.
+     * Used to quickly restore `dueIds` and `dueProcs` on reload without querying
+     * the database again.
+     */
     function saveDueCache() {
       try {
         localStorage.setItem("dueCache", JSON.stringify({
@@ -288,6 +333,12 @@
       } catch { }
     }
 
+    /**
+     * Validate the localStorage due-cache against the current month and dbVersion.
+     * If valid, restores `dueIds` and `dueProcs` from the cached data; returns true.
+     * If stale or missing, returns false without modifying anything.
+     * @returns {boolean} True if the cache was valid and restored.
+     */
     function dueCacheFresh() {          // fills dueIds/dueProcs and returns true only if it's still valid
       try {
         const c = JSON.parse(localStorage.getItem("dueCache"));
@@ -298,6 +349,11 @@
       } catch { return false; }
     }
 
+    /**
+     * Attempt to share a File via the Web Share API; if unavailable or aborted,
+     * falls back to triggering a browser download.
+     * @param {File} file - The file to share/download.
+     */
     async function shareOrDownload(file) {
 
 
@@ -322,6 +378,11 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
 
+    /**
+     * Export all procedures and assetData from IndexedDB into a single JSON File.
+     * Used for static bundle export.
+     * @returns {File} A JSON file named `pmpal-static.json` containing the full export bundle.
+     */
     async function buildStaticFile() {
       const db = await dbPromise;
       const bundle = {
@@ -333,6 +394,12 @@
       return new File([JSON.stringify(bundle, null, 2)], "pmpal-static.json", { type: "application/json" });
     }
 
+    /**
+     * Export all procedures, assetData, and labels from IndexedDB into a CSV File.
+     * Each row has columns: type, id, version, updated, data.
+     * AssetData rows exclude the `snoozed` field (phone-specific).
+     * @returns {File} A CSV file named `pmpal-static.csv`.
+     */
     async function buildStaticCSV() {
       const db = await dbPromise;
       const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -353,6 +420,13 @@
       return new File([lines.join("\n")], "pmpal-static.csv", { type: "text/csv" });
     }
 
+    /**
+     * Show a modal dialog offering to share or save a file.
+     * Uses the Web Share API if available; otherwise defaults to Save.
+     * @param {File} file - The file to share/save.
+     * @param {Function} onSent - Callback invoked after share or save completes.
+     * @param {string} label - Display label for the file in the modal.
+     */
     function askShare(file, onSent, label = "Your file") {
       const canShare = !!navigator.canShare?.({ files: [file] });
 
@@ -387,6 +461,10 @@
       });
     }
 
+    /**
+     * Export all procedures and assetData from IndexedDB as a JSON bundle,
+     * then share or download it via `shareOrDownload`.
+     */
     async function exportStatic() {
       try {
         const db = await dbPromise;
@@ -403,6 +481,14 @@
       }
     }
 
+    /**
+     * Build an XLSX spreadsheet from a list of closeout records.
+     * Columns: E NUMBER, WORKER NUMBER, TIME TO COMPLETE, DATE DONE,
+     * CLOSE MESSAGE, EQUIPMENT USED, WO #.
+     * Uses the `all` global asset map to resolve equipment descriptions.
+     * @param {Array} list - Array of closeout record objects.
+     * @returns {File} An XLSX file named `closeout-YYYY-MM-DD.xlsx`.
+     */
     function buildCloseoutXLSX(list) {
       const cols = ["E NUMBER", "WORKER NUMBER", "TIME TO COMPLETE", "DATE DONE", "CLOSE MESSAGE", "EQUIPMENT USED", "WO #"];
 
@@ -442,6 +528,13 @@
     }
     // Excel dates arrive as serial numbers (raw:true); normalize to ISO text
     // so the cascade can sort by date string. Non-date values pass through.
+    /**
+     * Normalize Excel serial-date values from imported WOs to ISO text strings.
+     * Excel dates arrive as serial numbers when raw:true; this converts them to
+     * YYYY-MM-DDTHH:MM:SS format. Non-date values pass through unchanged.
+     * @param {*} v - The value to normalize.
+     * @returns {string} Normalized date string or original value as string.
+     */
     function normalizeAssigned(v) {
       const s = String(v ?? "").trim();
       const n = Number(s);
@@ -455,6 +548,13 @@
       return s;
     }
 
+    /**
+     * Import work orders from an XLSX file into IndexedDB.
+     * Clears existing work orders (fresh export is current truth), maps column
+     * headers to data fields, deduplicates, and realigns PM anchor months
+     * for any assets that appear in the import.
+     * @param {File} file - An XLSX file with columns WO# and Asset #.
+     */
     async function importWorkOrders(file) {
       try {
         const buf = await file.arrayBuffer();
@@ -518,6 +618,11 @@
       }
     }
 
+    /**
+     * Reimport assets from a CSV file into IndexedDB.
+     * Parses the CSV, clears existing assets, and restores the imported set.
+     * @param {File} file - A CSV file with asset data.
+     */
     async function reimportAssets(file) {
       try {
         const rows = parseAssetCSV(await file.text());
@@ -537,6 +642,12 @@
       }
     }
 
+    /**
+     * Parse asset CSV text into an array of asset objects.
+     * Skips the header row, trims each field, and filters out rows without an id.
+     * @param {string} text - Raw CSV text.
+     * @returns {Array<{id: string, description: string, location: string}>} Array of asset records.
+     */
     function parseAssetCSV(text) {
       return parseCSV(text).slice(1)   // skip header
         .map(([id, description, location]) => ({
@@ -547,6 +658,13 @@
         .filter(r => r.id);
     }
 
+    /**
+     * Import static data (procedures, assetData, labels) from a PM-pal CSV export file.
+     * Procedures: import only if newer than local version.
+     * AssetData: import only if newer, preserving the phone's own snoozed flag.
+     * Labels: overwrite existing labels with the same procedureId+labelName, collapse duplicates.
+     * @param {File} file - A CSV file with a "type" header row.
+     */
     async function importStatic(file) {
       try {
         const rows = parseCSV(await file.text());
@@ -591,6 +709,12 @@
       }
     }
 
+    /**
+     * Export all photos from the photos IndexedDB store as a zip file.
+     * Each photo is stored as a base64 data URL and is saved as a .jpg file
+     * in the zip, named with the photo's key encoded.
+     * @returns {void} Opens a share dialog with the zip file.
+     */
     async function exportPhotos() {
       try {
         const db = await dbPromise;
@@ -611,6 +735,13 @@
       }
     }
 
+    /**
+     * Export all app data (assets, procedures, assetData, labels, work orders, photos)
+     * into a single .pmpal zip file.
+     * Contents: assets.csv, static.csv (procedures+assetData+labels), work-orders.xlsx,
+     * and all photo .jpg files. Opens a share dialog.
+     * @returns {void}
+     */
     async function exportAllZip() {
       try {
         toast("Building zip...");
@@ -654,6 +785,12 @@
       }
     }
 
+    /**
+     * Import photos from a .pmpal zip or .zip file into the photos IndexedDB store.
+     * Skips entries that already exist by key. Each .jpg file is stored as a
+     * base64 data URL keyed by its filename (minus extension).
+     * @param {File} file - A zip file containing .jpg entries.
+     */
     async function importPhotos(file) {
       try {
         const zip = await JSZip.loadAsync(file);
@@ -683,6 +820,13 @@
     //  ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
 
 
+    /**
+     * Import all data from a .pmpal zip file in one operation.
+     * Processes in order: assets.csv (required first), static.csv (procedures+assetData+labels),
+     * work-orders.xls/xlsx, and photo .jpg files. Aligns PM anchors for assets that appear
+     * in the work-order import. Replaces all existing data (clear-and-reload strategy).
+     * @param {File} file - A .pmpal zip file containing the expected entry files.
+     */
     async function importAllZip(file) {
       try {
         app.innerHTML = "<p>Importing all...</p>";
@@ -821,6 +965,12 @@
       }
     }
 
+    /**
+     * Attach photos from the photos IndexedDB store to card elements in a container.
+     * For each card with a dataset.id matching a photo key, sets the --photo CSS
+     * custom property and adds the hasPhoto class.
+     * @param {HTMLElement} root - The container element (defaults to #results).
+     */
     async function addCardPhotos(root = document.getElementById("results")) {
       const db = await dbPromise;
       for (const card of root.querySelectorAll(".card")) {
@@ -832,6 +982,13 @@
       }
     }
 
+    /**
+     * Update a single assetData record in IndexedDB by merging a patch object.
+     * Reads the existing record (or creates a bare {id} placeholder if it doesn't exist),
+     * spreads the patch values over it, and adds an `updated` timestamp.
+     * @param {string} id - The asset identifier.
+     * @param {Object} patch - Key-value pairs to merge into the record.
+     */
     async function patchAssetData(id, patch) {
       const db = await dbPromise;
       const prev = (await db.get("assetData", id)) || { id };
@@ -839,6 +996,13 @@
       touch();
     }
 
+    /**
+     * Compress a photo file to a small JPEG data URL using a canvas.
+     * Rescales the image so its width fits within maxW, then converts to JPEG at 50% quality.
+     * @param {File} file - The source image file.
+     * @param {number} maxW - Maximum width in pixels (default 320).
+     * @returns {Promise<string>} A JPEG data URL.
+     */
     function shrinkPhoto(file, maxW = 320) {
       return new Promise(resolve => {
         const img = new Image();
@@ -855,12 +1019,25 @@
       });
     }
 
+    /**
+     * Build a deduplicated tool history for a given asset.
+     * Returns two arrays: tools used on this specific asset (first), and all unique
+     * tools across all records (second). Sorts records by newest-first.
+     * @param {string} assetId - The asset identifier to query.
+     * @returns {Promise<{here: string[], other: string[]}>} Tool history split by asset specificity.
+     */
     async function toolHistory(assetId) {
       const recs = await (await dbPromise).getAll("records");
       recs.sort((a, b) => b.date.localeCompare(a.date));   // newest first
 
       const seen = new Set(), here = [], other = [];
       function collect(list, out) {
+      /**
+       * Recursively collect tool history entries from an asset and its tied assets
+       * into the output array.
+       * @param {object} list - The asset record with tied assets.
+       * @param {Array} out - The output array to collect entries into.
+       */
         for (const r of list) for (const t of r.toolsUsed || []) {
           if (!seen.has(t)) { seen.add(t); out.push(t); }
         }
@@ -870,6 +1047,14 @@
       return { here, other };
     }
 
+    /**
+     * Search the global `all` assets array by keyword, returning exact and partial matches.
+     * Splits the query into words, searches each word with whole-word regex matching,
+     * and classifies results into `exact` (all words match) and `partial` (at least one match).
+     * @param {string} q - Search query string.
+     * @param {boolean} dueFirst - If true, sort results by due date first (default).
+     * @returns {Array} Filtered and sorted asset records.
+     */
     function searchAssets(q, dueFirst = true) {
       q = q.trim().toUpperCase();
       if (!q) return [];
@@ -893,6 +1078,12 @@
       return [...exact, ...(q.length < 4 ? partial.slice(0, 50) : partial)];
     }
 
+    /**
+     * Compute the global `dueIds` and `dueProcs` sets from assetData and records.
+     * Identifies assets with PM anchors whose due date falls within the current month,
+     * excluding snoozed entries. Populates the global due-tracking variables used by
+     * the due-date display logic.
+     */
     async function loadDue() {
       const db = await dbPromise;
       const [data, recs, assets] = await Promise.all([db.getAll("assetData"), db.getAll("records"), db.getAll("assets")]);
@@ -928,6 +1119,10 @@
 
     const woKey = id => String(id ?? "").trim().toUpperCase();
 
+    /**
+     * Count open work orders grouped by asset (keyed by trimmed uppercase assetId).
+     * Populates the global `woCounts` object used to display WO counts on cards.
+     */
     async function loadWoCounts() {
       const wos = await (await dbPromise).getAll("workOrders");
       woCounts = {};
@@ -939,6 +1134,12 @@
 
     // Open WOs for one asset, oldest assignment date first (text sort on ISO
     // dates). Each WO carries its store key so callers can delete it once consumed.
+    /**
+     * Retrieve all work orders matching a given assetId, sorted by newest assignment date first.
+     * Returns each WO with its store key attached so callers can delete it once consumed.
+     * @param {string} assetId - The asset identifier to filter work orders by.
+     * @returns {Array<{...WorkOrder, key: string}>} Filtered and sorted work order records.
+     */
     async function openWorkOrders(assetId) {
       const db = await dbPromise;
       const [keys, wos] = await Promise.all([db.getAllKeys("workOrders"), db.getAll("workOrders")]);
@@ -949,6 +1150,12 @@
 
     // WOs sharing the newest assignment date. A tie means two procedures with
     // overlapping PM cycles; the tech must pick which one they are doing.
+    /**
+     * Find all work orders that share the newest assignment date in a sorted list.
+     * Used to detect ties where two procedures have overlapping PM cycles.
+     * @param {Array} open - Sorted work order records (newest assignment last).
+     * @returns {Array} Work orders sharing the same newest assignment date.
+     */
     function tiedNewest(open) {
       if (!open.length) return [];
       const newest = String(open[open.length - 1].assigned || "");
@@ -960,6 +1167,14 @@
       return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
     };
 
+    /**
+     * Fill a procedure template with recorded values from a work order record.
+     * Replaces `{key}` placeholders in the template with data from the record (assetId,
+     * techId, date, nextDue, recorded values, tools, hours).
+     * @param {string} template - The procedure template text with `{key}` placeholders.
+     * @param {Object} rec - The work order record containing values to fill.
+     * @returns {string} The filled template text.
+     */
     function formatRecord(template, rec) {
       const data = {
         id: rec.assetId,
@@ -977,6 +1192,14 @@
       });
     }
 
+    /**
+     * Generate a ZXing-compatible barcode ZPL command (^BCN) that fits within a given
+     * bounding box. Calculates module size and horizontal offset to center the barcode.
+     * @param {string} data - The barcode data string.
+     * @param {Object} dims - Bounding box: {x, y, w, h, quiet}.
+     * @param {number} dims.quiet - Quiet zone width in dots (default 10).
+     * @returns {string} ZPL barcode command string.
+     */
     function fitBarcode(data, { x, y, w, h, quiet = 10 }) {
       const modules = 11 * data.length + 35;
       const m = Math.min(10, Math.floor(w / (modules + 2 * quiet)));
@@ -985,6 +1208,14 @@
       return `^BY${m}^FO${fx},${y}^BCN,${h},N,N,N^FD${data}^FS`;
     }
 
+    /**
+     * Process ZPL template with conditional blocks and data substitution.
+     * Pass 1: resolves ^FX conditional blocks (uncommenting content if condition matches).
+     * Pass 2: replaces {key} placeholders with data values.
+     * @param {string} zpl - The ZPL template with conditional blocks and placeholders.
+     * @param {Object} data - Values to substitute into the template.
+     * @returns {string} Processed ZPL string ready for the printer.
+     */
     function formatZpl(zpl, data) {
       // Pass 1: resolve conditional blocks wrapped in ^FX
       // ^FX {key=val} ... ^FX {/key=val}
@@ -1025,18 +1256,32 @@
       });
     }
 
+    /**
+     * Format a work order record into export-ready text using the procedure's export template
+     * (or the DEFAULT_TEMPLATE if no template is set).
+     * @param {Object} r - The work order record.
+     * @returns {string} Formatted text for export.
+     */
     function recordText(r) {
       const proc = getProc(r.procedure);
       return formatRecord(proc?.exportTemplate || DEFAULT_TEMPLATE, r);
     }
 
     async function loadRecords() {
+    /**
+       * Load all procedure records from IndexedDB for the current asset.
+       * Returns the records array.
+       */
       const db = await dbPromise;
       const [keys, vals] = await Promise.all([db.getAllKeys("records"), db.getAll("records")]);
       return vals.map((r, i) => ({ ...r, key: keys[i] }))
         .sort((a, b) => b.date.localeCompare(a.date));   // newest first
     }
 
+    /**
+     * Trigger a browser download of a File object by creating a temporary anchor element.
+     * @param {File} file - The File object to download.
+     */
     function saveFile(file) {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(file);
@@ -1048,6 +1293,12 @@
       toast("Saved " + file.name + " to Downloads");
     }
 
+    /**
+     * Export a list of work order records as a closeout XLSX file, then mark them as exported
+     * in IndexedDB. Shows a share prompt via askShare.
+     * @param {Array<Object>} list - Work order records to export.
+     * @param {Function} [after] - Callback to run after successful export and marking.
+     */
     function exportRecords(list, after = showRecordsScreen) {
       if (!list.length) { toast("Nothing to export", true); return; }
 
@@ -1065,6 +1316,11 @@
       }, `${list.length} record${list.length === 1 ? "" : "s"}`);
     }
 
+    /**
+     * Show a temporary toast notification on the page.
+     * @param {string} msg - The message to display.
+     * @param {boolean} [bad] - If true, displays as a "bad" (error) toast.
+     */
     function toast(msg, bad) {
       const t = document.createElement("div");
       t.className = "toast" + (bad ? " bad" : "");
@@ -1075,6 +1331,12 @@
 
     // Pure calendar math on the "YYYY-MM" prefix of the date string.
     // No Date objects, no timezones — only years, months, days matter.
+    /**
+     * Add months to an ISO date string using pure calendar arithmetic (no Date objects).
+     * @param {string} iso - ISO date string (e.g. "2024-06-15").
+     * @param {number} months - Number of months to add.
+     * @returns {string} New ISO date string with the same day ("01") and adjusted year/month.
+     */
     function addMonths(iso, months) {
       const [y, m] = String(iso).slice(0, 7).split("-").map(Number);
       const idx = (y * 12 + (m - 1)) + months;
@@ -1084,6 +1346,15 @@
     // Next due month aligned to the asset's anchor month: cycles are fixed,
     // so the due month is always the next one where (month - anchor) % interval === 0.
     // Same pure-calendar approach as addMonths (no Date objects).
+    /**
+     * Calculate the next due month for a PM interval, aligned to a fixed anchor month.
+     * Uses pure calendar arithmetic so cycles remain consistent regardless of when the work
+     * was actually performed.
+     * @param {string} iso - Current date string (YYYY-MM-DD).
+     * @param {number} intervalMonths - The PM interval in months.
+     * @param {string} pmAnchor - The anchor month (YYYY-MM) for the asset's PM schedule.
+     * @returns {string} The next due month as YYYY-MM-01.
+     */
     function anchorNextDue(iso, intervalMonths, pmAnchor) {
       const pm = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(pmAnchor || "");
       if (!pm || !(intervalMonths > 0)) return addMonths(iso, intervalMonths);
@@ -1096,6 +1367,13 @@
 
     const norm = s => String(s || "").toUpperCase().replace(/,/g, " ").replace(/\s+/g, " ").trim();
 
+    /**
+     * Match an asset's description against the loaded procedure list to find applicable PM
+     * procedures. Returns procedures sorted by interval (shortest first), or defaults to
+     * the "blank" procedure if no match is found.
+     * @param {Object} asset - The asset object with a `description` field.
+     * @returns {Array<Object>} Matching procedures or [blank procedure].
+     */
     function findProcedures(asset) {
       const d = norm(asset.description);
       const found = procs.filter(p => p.id !== "blank" && p.match.some(m => norm(m) === d));
@@ -1121,6 +1399,11 @@
       '^GFA,1536,1536,16,J0gJF,I0gLF,003KFL03JF8L0IFC,0079IFEK03LF8K07FFE,01E3IFCJ01NFK03IF8,03C7IFK07NFEK0IFC,070IFEJ01PF8J07FFE,0E0IFCJ07PFEJ03IF,0C1IFCI01RFJ01IF,1C3IF8I03RFCJ0IF8383IFJ0SFEJ07FFC307FFEI01TF8I07FFC707FFCI03TFCI03FFE60IFCI07KFC007KFEI01FFE61IF8I0KFCJ03KFJ0FFE61IFI01JFEL07JF8I0FFEE3IFI03JF8L01JFCI07!C3FFEI07IFEN07IFEI03!C3FFCI0JF8N01JFI03!C7FFCI0JFP0JF8001!C7FF8001IFCP03IFCI0!CIF8003IF8P01IFEI0!CIFI07IFR0IFEI07!CIFI07FFER07IFI07!DIFI0IFCR03IF8003!DFFEI0IF8J07FFCJ01IF8003!DFFE001IF8I03JF8J0IFC001!IFC001IFJ0KFEJ07FFC001!IFC003FFEI01LF8I07FFE001!IFC003FFEI07LFCI03FFEI0!IFC003FFCI0NFI01IFI0!IF8007FFC001NF8001IFI07IF8007FF8001NFCI0IF8007IF8007FF8003NFEI0IF8007IF800IFI07NFEI07FF8007IFI0IFI07OFI07FFC003IFI0IFI0JF01JF8003FFC003IFI0IFI0IFC003IF8003FFC003IFI0FFE001IFI01IFC001FFE003IFI0FFE001FFEJ07FFC001FFE003IF001FFE001FFEJ03FFE001FFE003IF001FFE003FFCJ03FFE001FFE003IF001FFE003FFCJ01IFI0FFE003IF001FFE003FF8K0IFI0IF003:IF001FFE003FF8K07FF800IF003IF001FFE003FFC07I07FF800IF003IF001FFE001FFC0F8007FF8007FF003IF001FFE001FFE0FC007FF8007FF003IFI0FFE001IF1FC003FF8007FF003IFI0FFE001KFE003FF8007FF003IFI0IFI0KFE003FF8007FF003:IF800IFI07JFC003FF8007FF003IF8007FF8003JFC003FF8007FF003IF8007FF8003JF8007FF8007FF003IF8007FF8001JF8007FF800IF003IF8007FFCI07IFI07FF800IF003IFC003FFEI03FFCI0IFI0IF003IFC003FFEJ07FJ0IFI0IF003IFC001IFO01IFI0IF003DFFE001IF8N01IFI0FFE003DFFEI0IF8N03FFE001FFE003DFFEI0IFCN07FFE001FFE003DIFI07FFEN07FFC001FFE003CIFI07IFN0IFC003FFC003CIF8003IFCL01IF8003FFC003C7FF8001IFEL07IF8003FFC003C7FFC001JF8K0JFI07FFC003C7FFCI0JFEJ03IFEI07FF8007C3FFEI07JFC001JFEI0IF8007C3FFEI03RFCI0IFI07C1IFI01RF8001IFI0!C1IF8I0RFI01IFI0!C0IF8I07PFEI03FFEI0!C0IFCI03PFCI07FFE001!C07FFEJ0PFJ0IFC001!C03IFJ07NFEJ0IFC003!C03IF8I01NF8I01IF8003!E01IFCJ07LFEJ03IFI03!600IFEJ01LF8J07IFI07E600JFK03JFCK0IFEI07E6007IF8K01FFCK01IFCI0FE7003IFCT03IFC001FE3001IFET07IF8001FC3801JF8S0JFI03FC1C00JFCR03IFEI03F80C007JFR07IFCI07F,0E003JF8P01JF8I0FF,07001JFEP07JF8I0FE,03C00KF8N01KFI01FC,01E003KFN07JFCI03F8,007801KFEL03KF8I07E,003F80LFEJ03LFI01FC,I0gLF,J0gJF,^FS',
     ];
 
+    /**
+     * Load all PM procedures from IndexedDB. Ensures the "blank" procedure exists (creates it
+     * if missing), then populates the global `procs` array.
+     * @returns {Promise<void>}
+     */
     async function loadProcs() {
       const db = await dbPromise;
       if (!(await db.get("procedures", "blank"))) await db.put("procedures", blankProc);
@@ -1128,6 +1411,13 @@
     }
     const getProc = id => id === serviceOrderProc.id ? serviceOrderProc : id === workOrderCloseoutProc.id ? workOrderCloseoutProc : procs.find(p => p.id === id);
 
+    /**
+     * Toggle snooze on an asset's PM schedule. When snoozed, the asset's due month is set to
+     * the current month so it won't appear in upcoming lists until the next month.
+     * @param {string} id - The asset ID.
+     * @param {boolean} on - Whether to enable (true) or disable (false) snooze.
+     * @returns {Promise<void>}
+     */
     async function setSnooze(id, on) {
       const db = await dbPromise;
       const prev = (await db.get("assetData", id)) || { id };
@@ -1172,6 +1462,11 @@
     //   ╚═════╝╚══════╝ ╚═════╝    ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝╚═╝  ╚═══╝ ╚═════╝
 
 
+    /**
+       * Parse CSV text into an array of objects, using the first row as headers.
+       * @param {string} text - CSV text.
+       * @returns {Array<object>} - Parsed rows as objects.
+       */
     function parseCSV(text) {
       text = text.replace(/^\uFEFF/, "");
       const rows = [];
@@ -1199,6 +1494,12 @@
     //  ╚═╝╚═╝     ╚═╝╚═╝      ╚═════╝ ╚═╝  ╚═╝   ╚═╝
 
 
+    /**
+     * Import a CSV file of asset data into the IndexedDB "assets" store.
+     * Shows an "Importing..." message while working, then refreshes the UI.
+     * @param {File} file - The CSV file to import.
+     * @returns {Promise<void>}
+     */
     async function importFile(file) {
       app.innerHTML = "<p>Importing...</p>";
       const text = await file.text();
@@ -1220,6 +1521,10 @@
     //╚══════╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
 
 
+    /**
+     * Display the import screen with a file input for CSV equipment lists.
+     * Attaches the importFile handler to the file input's onchange event.
+     */
     function showImportScreen() {
       app.innerHTML = `
         <h1>Import equipment list</h1>
@@ -1232,6 +1537,12 @@
     let dueProcs = {};   // asset id -> Set of procedure ids due this month
     let woCounts = {};   // asset id -> open work order count
 
+    /**
+     * Display the main home screen of PMpal. Loads all assets from IndexedDB, loads
+     * records count, sets up the search input handler, and configures the scan button
+     * to start/stop barcode scanning.
+     * @returns {Promise<void>}
+     */
     async function showHomeScreen() {
       stopScan();
 
@@ -1293,6 +1604,12 @@
 
       let searchRun = 0;
 
+      /**
+       * Execute a search or display due items. When q is non-empty, searches all assets;
+       * when q is empty, filters to assets due this month. Renders result cards and
+       * overlays any attached photos.
+       * @param {string} q - Search query string.
+       */
       function runSearch(q) {
         q = q.trim().toUpperCase();
         if (!all.length) { document.getElementById("results").innerHTML = `<p class="hint">Loading equipment…</p>`; return; }
@@ -1307,6 +1624,13 @@
       }
     }
 
+    /**
+     * Display the detail screen for a specific asset. Shows its photo (if any), PM schedule
+     * with due badges, work order count, label generation options, and buttons for adding
+     * photos, snoozing, and deleting.
+     * @param {Object} asset - The asset object from IndexedDB.
+     * @returns {Promise<void>}
+     */
     async function showAssetScreen(asset) {
       stopScan();
       await loadWoCounts();
@@ -1454,6 +1778,15 @@
       };
     }
 
+    /**
+     * Run (or edit) a procedure for a given asset. Displays a step-by-step form with
+     * input fields, tool selection, and photo capture. Saves the record on completion.
+     * @param {Object} asset - The asset the procedure is for.
+     * @param {Object} proc - The procedure object (steps, name, etc.).
+     * @param {Object} [existing] - An existing record to edit (optional).
+     * @param {Function} [after] - Callback to run after completion (optional).
+     * @returns {Promise<void>}
+     */
     async function runProcedure(asset, proc, existing, after) {
       const goBack = after || (existing ? showRecordsScreen : () => showAssetScreen(asset));
 
@@ -1522,6 +1855,11 @@
 
       // timer steps
       const timerStates = {};
+      /**
+       * Format a duration in milliseconds as a human-readable string (e.g., "1h 23m").
+       * @param {number} ms - Duration in milliseconds.
+       * @returns {string} - Formatted duration string.
+       */
       function formatTime(ms) {
         const h = Math.floor(ms / 3600000);
         const m = Math.floor((ms % 3600000) / 60000);
@@ -1531,6 +1869,10 @@
         return h + "h " + m + "m " + s.toFixed(2) + "s";
       }
       function updateToggle(i) {
+      /**
+       * Update the checkbox toggle state for tool index i in the procedure run screen.
+       * @param {number} i - Tool index.
+       */
         const b = document.getElementById("tt" + i);
         if (!b) return;
         const st = timerStates[i];
@@ -1573,6 +1915,11 @@
           updateToggle(i);
         };
       });
+      /**
+       * Parse a duration string like "2h 30m 15s" into milliseconds. Returns null for empty input.
+       * @param {string} str - Duration string (e.g. "2h 30m 15s").
+       * @returns {number|null} Milliseconds, or null.
+       */
       function parseDuration(str) {
         if (!str) return null;
         str = str.trim().toLowerCase();
@@ -1585,6 +1932,11 @@
         if (s) ms += +s[1] * 1000;
         return ms || null;
       }
+      /**
+       * Fire a notification for a timer step. Uses browser Notification API, falls back to
+       * service worker registration, then to an in-app visual flash alert.
+       * @param {number} i - The step index whose timer has elapsed.
+       */
       function fireReminder(i) {
         const label = proc.steps[i]?.label || "Timer";
         const tryNotify = () => {
@@ -1678,6 +2030,10 @@
         };
       });
 
+      /**
+       * Render the list of tools/equipment used during a procedure, with remove buttons
+       * and an "Add equipment" button that opens the tool picker.
+       */
       function renderTools() {
         document.getElementById("toolsBox").innerHTML =
           toolsUsed.map((id, i) => `<span class="chip">${esc(id)} <b data-rm="${i}">✕</b></span>`).join("") +
@@ -1847,7 +2203,14 @@
         }
       };
     }
-
+    /**
+       * Show the inline procedure editor so the tech can modify a procedure before
+       * or during execution. Takes the procedure (or null for blank), the asset, and
+       * a callback invoked when the user finishes editing.
+       * @param {object} proc - The procedure to edit (may be null for a blank procedure).
+       * @param {object} asset - The asset record.
+       * @param {function} onDone - Callback invoked after editing is complete.
+       */
     function showProcEditor(proc, asset, onDone) {
 
       const p = proc
@@ -1861,6 +2224,10 @@
           steps: []
         };
 
+      /**
+       * Sync the top-of-form inputs (name, WO number, tech name) with the stored
+       * procedure object during editing.
+       */
       function syncTop() {
         p.defaultHours = Number(document.getElementById("hours").value) || 0;
         p.name = document.getElementById("name").value;
@@ -1870,6 +2237,12 @@
       }
 
       function move(from, to) {
+      /**
+       * Move a procedure item from one index to another in the editor, updating the
+       * DOM and the stored procedure object.
+       * @param {number} from - Source index.
+       * @param {number} to - Destination index.
+       */
         if (to < 0 || to >= p.steps.length) return;
         const [s] = p.steps.splice(from, 1);   // pull it out
         p.steps.splice(to, 0, s);              // drop it in
@@ -1877,6 +2250,9 @@
       }
 
       function draw() {
+      /**
+       * Redraw the procedure items list in the editor after changes.
+       */
 
         const slug = l => l.toLowerCase().replace(/\W+/g, "_");
         const keyOf = s => s.key || slug(s.label);
@@ -2026,6 +2402,10 @@
       draw();
     }
 
+    /**
+       * Display the records screen listing all saved procedure records with export
+       * buttons, edit/delete actions per record.
+       */
     async function showRecordsScreen() {
       const recs = await loadRecords();
       app.innerHTML = `
@@ -2076,6 +2456,10 @@
       };
     }
 
+    /**
+       * Display the tools screen — the main hub with buttons for records, procedures,
+       * data export/import, label management, and printer settings.
+       */
     function showToolsScreen() {
       stopScan()
 
@@ -2201,6 +2585,11 @@
       };
 
       // single remembered printer
+      /**
+       * Display the paired printer status in the tools screen's Printer section.
+       * Shows either a chip with the paired printer name and an "Unpair" button,
+       * or a hint with no printer paired and a "Pair" button.
+       */
       async function drawPrinter() {
         const db = await dbPromise;
         const printers = await db.getAll("printers");
@@ -2222,6 +2611,10 @@
       }
       drawPrinter();
 
+      /**
+       * Print the test ZPL label to the paired Bluetooth printer by requesting the
+       * device, connecting via GATT, and streaming the ZPL data in chunks.
+       */
       async function printToPrinter() {
         const db = await dbPromise;
         const printers = await db.getAll("printers");
@@ -2258,6 +2651,11 @@
         }
       };
 
+      /**
+       * Pair a Bluetooth printer by requesting a device, saving its name and address
+       * to IndexedDB (clearing any previous pairing), and updating the UI.
+       * @param {object} _unused - No parameters used; the device is selected via UI.
+       */
       async function pairPrinter() {
         const dev = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true, optionalServices: [SVC]
@@ -2270,6 +2668,10 @@
         drawPrinter();
       }
 
+      /**
+       * Unpair the currently paired Bluetooth printer by clearing it from IndexedDB
+       * and updating the UI.
+       */
       async function unpairPrinter() {
         if (!confirm("Unpair printer?")) return;
         const db = await dbPromise;
@@ -2289,6 +2691,13 @@
       };
     }
 
+    /**
+       * Show a picker overlay listing recent tools used on this asset and all assets,
+       * letting the tech select equipment to add to the current procedure record.
+       * @param {object} asset - The asset record.
+       * @param {string[]} toolsUsed - Current list of tool IDs used.
+       * @param {function} onDone - Callback invoked when the user finishes selecting.
+       */
     async function showToolPicker(asset, toolsUsed, onDone) {
       const db = await dbPromise;
       if (!all.length) all = await db.getAll("assets");
@@ -2307,6 +2716,14 @@
   </div>`;
       document.body.appendChild(ov);
 
+      /**
+       * Fit the tool picker list to the current search/filter text, updating
+       * display and scroll position.
+       */
+      /**
+       * Adjust the picker overlay position and height to match the visual viewport
+       * (handles keyboard pop-up and window resize on mobile).
+       */
       function fitPicker() {
         const vv = window.visualViewport;
         if (!vv) return;
@@ -2323,6 +2740,11 @@
       const pickedBox = ov.querySelector("#pPicked");
       const byId = async ids => (await Promise.all(ids.map(id => db.get("assets", id)))).filter(Boolean);
 
+      /**
+       * Render the picker results list: search results when a query is provided,
+       * or recent tool history (this asset + all assets) when the query is empty.
+       * @param {string} q - Search query string.
+       */
       async function draw(q) {
         let html;
         if (q.trim()) {
@@ -2366,6 +2788,10 @@
         onDone();
       });
 
+      /**
+       * Render the currently picked tools as chips with remove buttons in the
+       * picker's picked list area.
+       */
       function drawPicked() {
         pickedBox.innerHTML = toolsUsed.length
           ? toolsUsed.map((id, i) => `<span class="chip">${esc(id)} <b data-prm="${i}">✕</b></span>`).join("")
@@ -2373,6 +2799,10 @@
       }
 
       function syncChecks() {
+      /**
+       * Toggle the "picked" CSS class on each equipment card to reflect the
+       * current selection state.
+       */
         box.querySelectorAll(".card").forEach(c =>
           c.classList.toggle("picked", toolsUsed.includes(c.dataset.id)));
       }
@@ -2390,6 +2820,10 @@
       fitPicker();
     }
 
+    /**
+       * Show the procedures list screen with a search input, a "new procedure" button,
+       * and a scrollable list of all procedures.
+       */
     function showProcList() {
       stopScan();
       app.innerHTML = `
@@ -2402,6 +2836,10 @@
       const list = document.getElementById("plist");
 
       function draw(q = "") {
+      /**
+       * Render the procedure list filtered by the search query (uppercase match).
+       * @param {string} q - Search query (default empty).
+       */
         q = q.trim().toUpperCase();
         const shown = procs
           .filter(p => !q || (p.name + " " + p.match.join(" ")).toUpperCase().includes(q))
@@ -2414,7 +2852,7 @@
           <div class="desc">${p.steps.filter(s => s.kind !== "instruction").length} steps · every ${p.intervalMonths} months · v${p.version}</div>
           <div class="loc">${esc(p.match.join(", "))}</div>
         </div>
-        ${p.id === "blank" ? "" : `<button class="danger" data-del="${esc(p.id)}">Delete</button>`}
+        ${p.id === "blank" ? "" : `<div class="btns"><button class="sq" data-edit="${esc(p.id)}">✏️</button><button class="sq" data-clone="${esc(p.id)}">⧉</button><button class="danger" data-del="${esc(p.id)}">Delete</button></div>`}
       </div>`).join("") || "<p>No procedures found.</p>";
       }
       draw();
@@ -2433,6 +2871,22 @@
           showProcList();
           return;
         }
+        const edit = e.target.closest("[data-edit]");
+        if (edit) {
+          showProcEditor(procs.find(p => p.id === edit.dataset.edit), null, showProcList);
+          return;
+        }
+        const clone = e.target.closest("[data-clone]");
+        if (clone) {
+          const src = procs.find(p => p.id === clone.dataset.clone);
+          if (!src) return;
+          const copy = structuredClone(src);
+          copy.id = crypto.randomUUID();
+          copy.name = "";
+          copy.match = [];
+          showProcEditor(copy, null, showProcList);
+          return;
+        }
         const card = e.target.closest(".card");
         if (!card) return;
         showProcEditor(procs.find(p => p.id === card.dataset.id), null, showProcList);
@@ -2447,6 +2901,11 @@
     //  ╚═════╝  ╚═════╝  ╚═════╝    ╚═╝
 
 
+    /**
+       * Application bootstrap: load procedures from IndexedDB, then show either
+       * the home screen, asset screen, or procedure screen based on stored state.
+       * On error, displays the error in a pre block.
+       */
     async function boot() {
       await loadProcs();
       try {
@@ -2459,6 +2918,13 @@
       }
     }
 
+    /**
+       * Show a label prompt screen for the given asset, procedure, and record,
+       * letting the tech confirm or adjust the label before printing.
+       * @param {object} asset - The asset record.
+       * @param {object} proc - The procedure record.
+       * @param {object} record - The procedure record (current session).
+       */
     async function showLabelPrompt(asset, proc, record) {
       const db = await dbPromise;
 
