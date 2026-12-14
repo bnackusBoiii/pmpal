@@ -2852,7 +2852,7 @@
           <div class="desc">${p.steps.filter(s => s.kind !== "instruction").length} steps · every ${p.intervalMonths} months · v${p.version}</div>
           <div class="loc">${esc(p.match.join(", "))}</div>
         </div>
-        ${p.id === "blank" ? "" : `<div class="btns"><button class="sq" data-edit="${esc(p.id)}">✏️</button><button class="sq" data-clone="${esc(p.id)}">⧉</button><button class="danger" data-del="${esc(p.id)}">Delete</button></div>`}
+        ${p.id === "blank" ? "" : `<div class="btns"><button data-edit="${esc(p.id)}">✏️</button><button data-clone="${esc(p.id)}">⧉</button><button class="danger" data-del="${esc(p.id)}">Delete</button></div>`}
       </div>`).join("") || "<p>No procedures found.</p>";
       }
       draw();
