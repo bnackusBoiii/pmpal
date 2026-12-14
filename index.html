@@ -472,7 +472,8 @@
           kind: "pmpal-static",
           exportedAt: new Date().toISOString(),
           procedures: await db.getAll("procedures"),
-          assetData: await db.getAll("assetData")
+          assetData: await db.getAll("assetData"),
+          labels: await db.getAll("labels")
         };
         const file = new File([JSON.stringify(bundle, null, 2)], "pmpal-static.json", { type: "application/json" });
         await shareOrDownload(file);
@@ -659,23 +660,36 @@
     }
 
     /**
-     * Import static data (procedures, assetData, labels) from a PM-pal CSV export file.
+     * Import static data (procedures, assetData, labels) from a PM-pal JSON or CSV export file.
      * Procedures: import only if newer than local version.
      * AssetData: import only if newer, preserving the phone's own snoozed flag.
      * Labels: overwrite existing labels with the same procedureId+labelName, collapse duplicates.
-     * @param {File} file - A CSV file with a "type" header row.
+     * @param {File} file - A JSON bundle or CSV file with a "type" header row.
      */
     async function importStatic(file) {
       try {
-        const rows = parseCSV(await file.text());
-        if (rows[0]?.[0] !== "type") throw new Error("Not a PM-pal static data file");
-
+        const text = await file.text();
         const db = await dbPromise;
         let nProc = 0, nData = 0, nLabel = 0;
 
-        for (const [type, id, , , data] of rows.slice(1)) {
-          if (!data) continue;
-          const obj = JSON.parse(data);
+        let items;
+        // detect JSON bundle vs CSV
+        if (text.trimStart().startsWith("{")) {
+          const bundle = JSON.parse(text);
+          items = [];
+          for (const type of ["procedures", "assetData", "labels"]) {
+            for (const obj of bundle[type] || []) {
+              items.push({ type, obj });
+            }
+          }
+        } else {
+          const rows = parseCSV(text);
+          if (rows[0]?.[0] !== "type") throw new Error("Not a PM-pal static data file");
+          items = rows.slice(1).map(([type, id, , , data]) => ({ type, obj: data ? JSON.parse(data) : null }));
+        }
+
+        for (const { type, obj } of items) {
+          if (!obj) continue;
 
           if (type === "procedure") {
             const mine = await db.get("procedures", obj.id);
@@ -2481,6 +2495,7 @@
     <label class="fileBtn">Import images (ZIP) <input type="file" accept=".zip" id="impPhotos" hidden></label>
     <h3>Labels</h3>
     <label class="fileBtn">Upload default PM label <input type="file" accept=".zpl,.txt" id="uploadDefaultLabel" hidden></label>
+    <label class="fileBtn">Upload never due PM label <input type="file" accept=".zpl,.txt" id="uploadNeverDueLabel" hidden></label>
     <label class="fileBtn">Upload asset ID label <input type="file" accept=".zpl,.txt" id="uploadAssetLabel" hidden></label>
     <h3>Printer</h3>
     <button id="testPrint">Test print</button>
@@ -2548,6 +2563,22 @@
           const text = await file.text();
           await db.put("labels", { procedureId: "__default__", labelName: file.name, content: text });
           toast("Default PM label saved ✓");
+        } catch (err) {
+          toast("Save failed: " + err.message, true);
+        }
+        e.target.value = "";
+      };
+
+      document.getElementById("uploadNeverDueLabel").onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const db = await dbPromise;
+          const oldKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", "__neverDue__");
+          for (const k of oldKeys) await db.delete("labels", k);
+          const text = await file.text();
+          await db.put("labels", { procedureId: "__neverDue__", labelName: file.name, content: text });
+          toast("Never due PM label saved ✓");
         } catch (err) {
           toast("Save failed: " + err.message, true);
         }
@@ -2929,7 +2960,8 @@
       const db = await dbPromise;
 
       // build data map for tag resolution
-      const saved = (await db.get("assetData", asset.id))?.values || {};
+      const assetData = await db.get("assetData", asset.id) || {};
+      const saved = assetData.values || {};
 
       const data = {
         id: asset.id,
@@ -2956,6 +2988,13 @@
         labels.push({ key: k, name: n, content: procVals[i].content });
       });
       defaultKeys.forEach((k, i) => labels.push({ key: k, name: "PM Tag", content: defaultVals[i].content, isDefault: true }));
+
+      // never-due labels for assets with no anchor month
+      if (!assetData.pmAnchor) {
+        const neverDueKeys = await db.getAllKeysFromIndex("labels", "byProcedureId", "__neverDue__");
+        const neverDueVals = await db.getAllFromIndex("labels", "byProcedureId", "__neverDue__");
+        neverDueKeys.forEach((k, i) => labels.push({ key: k, name: neverDueVals[i].labelName.replace(/\.[^.]+$/, ""), content: neverDueVals[i].content, isNeverDue: true }));
+      }
 
       if (!labels.length) return;   // nothing to print
 
