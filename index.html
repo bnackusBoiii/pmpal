@@ -2668,7 +2668,11 @@
       document.getElementById("testPrint").onclick = async () => {
         try {
           toast("Printing...");
-          await printZpl(TEST_ZPL);
+          const db = await dbPromise;
+          const allLabels = await db.getAll("labels");
+          const zpl = allLabels.map(l => l.content).join("\n");
+          const yearGraphics = dateGraphics.join("\n");
+          await printZpl(zpl + "\n" + yearGraphics);
           toast("Sent to printer");
         } catch (err) {
           if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;  // closed the picker
