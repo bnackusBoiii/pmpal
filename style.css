@@ -177,6 +177,7 @@ input:not([type]) {
 
 /* step cards */
 .stepRow {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr auto;
   grid-template-areas:
@@ -235,6 +236,7 @@ input:not([type]) {
   cursor: grab;
   user-select: none;
   padding: 4px;
+  z-index: 1;
 }
 
 .stepRow .grip:active {

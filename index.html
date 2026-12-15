@@ -969,7 +969,7 @@
           await db.put("photos", "data:image/jpeg;base64," + b64, id);
           added++;
         }
-        if (added || skipped) toast(`Photos: ${added} added, ${skipped} skipped`);
+        toast(`Photos: ${added} added, ${skipped} skipped`);
 
         touch();
         toast("Import all complete");
@@ -2547,7 +2547,7 @@
     <button id="procList">Procedures</button>
     <h3>Data</h3>
     <button id="expAll">Export all (.pmpal)</button>
-    <label class="fileBtn">Import all (.pmpal) <input type="file" accept=".pmpal,.zip" id="impAll" hidden></label>
+    <label class="fileBtn">Import all (.pmpal) <input type="file" accept=".pmpal,.zip,application/zip,application/octet-stream" id="impAll" hidden></label>
     <button id="expStatic">Export static data</button>
     <label class="fileBtn">Import static data <input type="file" accept=".csv" id="impStatic" hidden></label>
     <label class="fileBtn">Re-import asset list (CSV) <input type="file" accept=".csv" id="impAssets" hidden></label>
