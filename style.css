@@ -56,11 +56,18 @@ button {
   padding: 5px;
 }
 
-/* Swipe-to-QR record card view ("old tech mode"): QR fills the card, caption below. */
+/* Swipe-to-QR record card view ("old tech mode"): gray card frame houses a white QR panel. */
 .card.qrView {
   min-height: 0;
   padding: 8px;
+  overflow: hidden;
+}
+
+.qrBox {
   background: #fff;
+  border-radius: 8px;
+  padding: 8px;
+  border: 2px solid #ccc;
 }
 
 .qrBox svg {
