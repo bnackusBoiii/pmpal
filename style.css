@@ -95,6 +95,15 @@ button {
   text-align: center;
 }
 
+.woBadge.recWo {
+  top: 8px;
+  bottom: auto;
+}
+
+.recTools {
+  margin-top: 4px;
+}
+
 #snooze {
   background: var(--due);
   color: var(--due-ink);

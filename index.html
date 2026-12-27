@@ -2498,21 +2498,28 @@
        */
     async function showRecordsScreen() {
       const recs = await loadRecords();
+      if (!all.length) all = await (await dbPromise).getAll("assets");
+      const byId = new Map(all.map(a => [a.id, a.description]));
       app.innerHTML = `
     <button id="back">← Back</button>
     <h2>Records</h2>
     <button id="exportNew">Export new (${recs.filter(r => !r.exported).length})</button>
     <button id="exportAll">Export all</button>
-    ${recs.map(r => `
+    ${recs.map(r => {
+      const tools = (r.toolsUsed || []).filter(t => t && t !== "/");
+      return `
       <div class="card">
+        ${r.wo ? `<span class="woBadge recWo" title="Work order">WO ${esc(String(r.wo))}</span>` : ""}
         <div class="id">${esc(r.assetId)} ${r.exported ? "✓" : ""}</div>
         <div class="desc">${esc(r.date.slice(0, 10))} · due ${esc(r.nextDue)}</div>
         <div class="loc">${esc(recordText(r))}</div>
+        ${tools.length ? `<div class="recTools">${tools.map(t => `<span class="chip">${esc(byId.get(t) ? `${t} ${byId.get(t)}` : t)}</span>`).join("")}</div>` : ""}
         <div class="btnRow">
           <button data-edit="${r.key}">Edit</button>
           <button class="danger" data-del="${r.key}">Delete</button>
         </div>
-      </div>`).join("")}`;
+      </div>`;
+    }).join("")}`;
 
       document.getElementById("back").onclick = showToolsScreen;
       setGoBack(showToolsScreen);
