@@ -56,6 +56,27 @@ button {
   padding: 5px;
 }
 
+/* Swipe-to-QR record card view ("old tech mode"): QR fills the card, caption below. */
+.card.qrView {
+  min-height: 0;
+  padding: 8px;
+  background: #fff;
+}
+
+.qrBox svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qrCap {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #333;
+  margin-top: 4px;
+}
+
 .card.hasPhoto {
   min-height: 96px;
   background-image: var(--photo);

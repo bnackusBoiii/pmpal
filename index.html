@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#1e6fd9">
 
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 
 </head>
 
@@ -20,6 +20,7 @@
   <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@1.1.0/dist/iife/reader/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 
   <script>
     window.onerror = (msg, src, line) => {
@@ -2493,6 +2494,96 @@
     }
 
     /**
+       * Build an inline SVG QR code for the given text, sized to fill its container.
+       * @param {string} text - Payload to encode.
+       * @param {string} [ec] - Error correction level ("L", "M", "Q", "H").
+       * @returns {string} SVG markup.
+       */
+    function qrSvg(text, ec = "M") {
+      const qr = qrcode(0, ec);
+      qr.addData(text);
+      qr.make();
+      const n = qr.getModuleCount();
+      const quiet = 4;                      // quiet zone in modules
+      const size = n + quiet * 2;
+      let d = "";
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (qr.isDark(r, c)) d += `M${c + quiet} ${r + quiet}h1v1h-1z`;
+        }
+      }
+      return `<svg class="qrImg" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">` +
+        `<rect width="${size}" height="${size}" fill="#fff"/>` +
+        `<path d="${d}" fill="#000"/></svg>`;
+    }
+
+    /**
+       * Build the swipe-through QR steps for a record, in order.
+       * Empty values are skipped (e.g. no WO, no tools).
+       * @param {Object} r - The record.
+       * @param {Map<string,string>} byId - assetId -> description map.
+       * @returns {Array<{label:string,text:string}>} Ordered QR steps.
+       */
+    function recordQrSteps(r, byId) {
+      const tools = (r.toolsUsed || []).filter(t => t && t !== "/");
+      const steps = [];
+      if (r.wo) steps.push({ label: "Work Order", text: String(r.wo) });
+      if (r.assetId) steps.push({ label: "Asset ID", text: r.assetId });
+      if (tools.length) steps.push({ label: "Tools Used", text: tools.map(t => byId.get(t) ? `${t} ${byId.get(t)}` : t).join(", ") });
+      if (r.hours) steps.push({ label: "Time Charge", text: `${r.hours} hrs` });
+      const note = recordText(r);
+      if (note) steps.push({ label: "Notes / Export", text: note });
+      return steps;
+    }
+
+    /** Timestamp of the last swipe; suppresses the click that follows a swipe. */
+    let lastSwipe = 0;
+
+    /**
+       * Wire left/right swipe on a record card: swipe right cycles forward through
+       * the card's QR steps (wrapping back to the normal card at the end), swipe
+       * left steps back (wrapping to the last QR at the start).
+       * @param {HTMLElement} card - The record card element.
+       * @param {Array<{label:string,text:string}>} steps - QR steps for this record.
+       */
+    function wireCardSwipe(card, steps) {
+      if (!steps.length) return;
+      const normalHtml = card.innerHTML;
+      let idx = -1;            // -1 = normal card view, 0..n-1 = QR step
+      let sx = 0, sy = 0, tracking = false;
+
+      const show = () => {
+        if (idx < 0) {
+          card.classList.remove("qrView");
+          card.innerHTML = normalHtml;
+          return;
+        }
+        const s = steps[idx];
+        card.classList.add("qrView");
+        card.innerHTML = `<div class="qrBox">${qrSvg(s.text)}</div>` +
+          `<div class="qrCap">${esc(s.label)} &middot; ${idx + 1}/${steps.length}</div>`;
+      };
+
+      card.addEventListener("touchstart", e => {
+        tracking = true;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+      }, { passive: true });
+
+      card.addEventListener("touchend", e => {
+        if (!tracking) return;
+        tracking = false;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;  // not a horizontal swipe
+        lastSwipe = Date.now();
+        if (dx > 0) idx = idx + 1 >= steps.length ? -1 : idx + 1;
+        else idx = idx - 1 < 0 ? steps.length - 1 : idx - 1;
+        show();
+      }, { passive: true });
+    }
+
+    /**
        * Display the records screen listing all saved procedure records with export
        * buttons, edit/delete actions per record.
        */
@@ -2526,10 +2617,13 @@
       document.getElementById("exportNew").onclick = () => exportRecords(recs.filter(r => !r.exported));
       document.getElementById("exportAll").onclick = () => exportRecords(recs);
 
-
-
+      // Swipe a card to flip it through its QR steps (WO, asset ID, tools, time, notes).
+      app.querySelectorAll(".card").forEach((card, i) => {
+        wireCardSwipe(card, recordQrSteps(recs[i], byId));
+      });
 
       app.onclick = async e => {
+        if (Date.now() - lastSwipe < 400) return;   // swipe just ended; ignore the trailing click
         const b = e.target.closest("button");
         if (!b) return;
         // app persists across screens; ignore clicks that bubbled up from a
