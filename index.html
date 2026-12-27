@@ -1336,10 +1336,16 @@
      * @param {boolean} [bad] - If true, displays as a "bad" (error) toast.
      */
     function toast(msg, bad) {
+      let box = document.getElementById("toastBox");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "toastBox";
+        document.body.appendChild(box);
+      }
       const t = document.createElement("div");
       t.className = "toast" + (bad ? " bad" : "");
       t.textContent = msg;
-      document.body.appendChild(t);
+      box.appendChild(t);
       setTimeout(() => t.remove(), 2200);
     }
 
@@ -1586,13 +1592,21 @@
       const search = document.getElementById("search");
       const btn = document.getElementById("scan");
 
-      search.oninput = e => runSearch(e.target.value);
+      search.value = sessionStorage.getItem("homeSearch") || "";
+      search.oninput = e => {
+        sessionStorage.setItem("homeSearch", e.target.value);
+        runSearch(e.target.value);
+      };
       search.onfocus = stopScan;
 
       btn.onclick = () =>
         scanner
           ? stopScan()
-          : startScan("reader", btn, t => { search.value = t; runSearch(t); });
+          : startScan("reader", btn, t => {
+              search.value = t;
+              sessionStorage.setItem("homeSearch", t);
+              runSearch(t);
+            });
 
       document.getElementById("results").onclick = e => {
         const card = e.target.closest(".card");
@@ -1614,7 +1628,7 @@
       await loadWoCounts();
 
 
-      runSearch("");
+      runSearch(search.value);
 
       let searchRun = 0;
 
@@ -2209,7 +2223,8 @@
             const rec = { techId, date, nextDue, procedure: proc.id, version: proc.version, values, hours, toolsUsed };
             toast(cascade.length ? `PM saved ✓ · ${cascade.length} older WO${cascade.length > 1 ? "s" : ""} closed out` : "PM saved ✓");
             showAssetScreen(asset);
-            showLabelPrompt(asset, proc, rec);
+            // Non-scheduled procedures (service orders, etc.) aren't PMs — no sticker prompt.
+            if (!proc.noSchedule) showLabelPrompt(asset, proc, rec);
           }
         } catch (err) {
           alert(err);
@@ -2788,15 +2803,96 @@
         drawPrinter();
       }
 
-      document.getElementById("printBtn").onclick = async () => {
+      /**
+       * Print a loose label: pick a stored label, fill in a text box for each
+       * {placeholder} it contains, then send it to the paired printer.
+       * Both modals stay open after a successful print so several copies can be
+       * printed back-to-back; back-swipe closes them one level at a time.
+       */
+      async function showLooseLabelPrint() {
         const db = await dbPromise;
         const printers = await db.getAll("printers");
-        if (!printers.length) {
-          toast("No printer paired. Pair one first.", true);
-          return;
+        if (!printers.length) { toast("No printer paired. Pair one first.", true); return; }
+        const allLabels = await db.getAll("labels");
+        if (!allLabels.length) { toast("No labels stored", true); return; }
+
+        const name = l => l.labelName.replace(/\.[^.]+$/, "");
+        const prevGoBack = currentGoBack;
+        let ov2 = null;
+
+        // modal 1: label picker
+        const ov1 = document.createElement("div");
+        ov1.className = "overlay";
+        ov1.innerHTML = `
+    <div class="modal">
+      <p><b>Print which label?</b></p>
+      <div class="llList">
+        ${allLabels.map((l, i) => `<button data-llpick="${i}">${esc(name(l))}</button>`).join("")}
+      </div>
+      <button class="gray" id="llCancel1">Close</button>
+    </div>`;
+        document.body.appendChild(ov1);
+
+        const closeAll = () => {
+          ov1.remove();
+          if (ov2) ov2.remove();
+          ov2 = null;
+          setGoBack(prevGoBack);
+        };
+        const closeValues = () => {
+          ov2.remove();
+          ov2 = null;
+          setGoBack(closeAll);
+        };
+        setGoBack(closeAll);
+
+        ov1.querySelector("#llCancel1").onclick = closeAll;
+        ov1.querySelectorAll("[data-llpick]").forEach(b => {
+          b.onclick = () => showLooseLabelValues(allLabels[+b.dataset.llpick]);
+        });
+
+        // modal 2: one text box per {placeholder} found in the label content
+        function showLooseLabelValues(l) {
+          // plain {word} tags only — skips {key=val} conditionals and {barcode=...}
+          const keys = [...new Set([...l.content.matchAll(/\{(\w+)\}/g)].map(m => m[1]))];
+          const hasDateGraphic = keys.includes("dateGraphic");
+          const fields = keys.filter(k => k !== "dateGraphic");
+
+          ov2 = document.createElement("div");
+          ov2.className = "overlay";
+          ov2.innerHTML = `
+    <div class="modal">
+      <p><b>${esc(name(l))}</b></p>
+      <div class="llList">
+        ${fields.map(k => `<label class="field">${esc(k)}<input type="text" data-llkey="${esc(k)}"></label>`).join("")}
+        ${hasDateGraphic ? `<label class="field">Expire year (date graphic)<input type="text" inputmode="numeric" data-llkey="__year__"></label>` : ""}
+      </div>
+      <button id="llPrint">Print</button>
+      <button id="llCancel2" class="gray">Back</button>
+    </div>`;
+          document.body.appendChild(ov2);
+          setGoBack(closeValues);
+
+          ov2.querySelector("#llCancel2").onclick = closeValues;
+          ov2.querySelector("#llPrint").onclick = async () => {
+            const data = {};
+            ov2.querySelectorAll("[data-llkey]").forEach(inp => {
+              if (inp.dataset.llkey === "__year__") data.expireYear = +inp.value || 0;
+              else data[inp.dataset.llkey] = inp.value;
+            });
+            try {
+              toast("Printing...");
+              await printZpl(formatZpl(l.content, data));
+              toast("Sent to printer");
+            } catch (err) {
+              if (err.name === "NotFoundError" && /cancel/i.test(err.message)) return;
+              toast("Print failed", true);
+            }
+          };
         }
-        await printToPrinter();
-      };
+      }
+
+      document.getElementById("printBtn").onclick = () => showLooseLabelPrint();
     }
 
     /**
@@ -3090,7 +3186,12 @@
     </div>`;
       document.body.appendChild(ov);
 
-      ov.querySelector("#mDone").onclick = () => ov.remove();
+      // Let back navigation close the modal instead of leaving it stranded
+      const prevGoBack = currentGoBack;
+      const close = () => { ov.remove(); setGoBack(prevGoBack); };
+      setGoBack(close);
+
+      ov.querySelector("#mDone").onclick = close;
 
       ov.querySelectorAll("[data-lprint]").forEach(b => {
         b.onclick = async () => {
@@ -3117,7 +3218,7 @@
             try {
               await shareZplFiles(labels.map(l => ({ name: l.name, zpl: formatZpl(l.content, data) })));
             } catch (err) { toast("Share failed", true); }
-            ov.remove();
+            close();
             return;
           }
           const db = await dbPromise;
@@ -3153,7 +3254,7 @@
             }
           }
           dev.gatt.disconnect();
-          ov.remove();
+          close();
         };
       }
     }

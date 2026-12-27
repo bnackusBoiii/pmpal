@@ -286,17 +286,28 @@ input:not([type]) {
   margin-bottom: 8px;
 }
 
-.toast {
+#toastBox {
   position: fixed;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.toast {
   background: #1a7f37;
   color: #fff;
   padding: 12px 20px;
   border-radius: 10px;
   font-weight: 700;
-  z-index: 10;
+  text-align: center;
 }
 
 .toast.bad {
@@ -605,6 +616,17 @@ textarea.lbl {
 .labelItem {
   display: flex;
   align-items: center;
+}
+
+/* loose-label print modals: stacked list, scrollable if tall */
+.llList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  text-align: left;
 }
 
 .picker {
