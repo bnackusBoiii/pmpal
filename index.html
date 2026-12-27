@@ -2554,15 +2554,22 @@
       let idx = 0;             // 0 = normal card, 1..steps.length = QR step
       let sx = 0, sy = 0, tracking = false, animating = false;
 
+      // Persistent content wrapper: the card frame stays put, only its contents
+      // slide in/out and the card tweens between heights.
+      const page = document.createElement("div");
+      page.className = "qrPage";
+      page.innerHTML = normalHtml;
+      card.textContent = "";
+      card.appendChild(page);
+
       const render = () => {
+        card.classList.toggle("qrView", idx > 0);
         if (idx === 0) {
-          card.classList.remove("qrView");
-          card.innerHTML = normalHtml;
+          page.innerHTML = normalHtml;
           return;
         }
         const s = steps[idx - 1];
-        card.classList.add("qrView");
-        card.innerHTML = `<div class="qrBox">${qrSvg(s.text)}</div>` +
+        page.innerHTML = `<div class="qrBox">${qrSvg(s.text)}</div>` +
           `<div class="qrCap">${esc(s.label)} &middot; ${idx}/${steps.length}</div>`;
       };
 
@@ -2571,26 +2578,31 @@
         if (animating) return;
         animating = true;
         const h0 = card.offsetHeight;
-        card.style.transition = "transform .15s ease-in, opacity .15s ease-in";
-        card.style.transform = `translateX(${-dir * 30}%)`;
-        card.style.opacity = "0";
+        card.style.overflow = "hidden";   // clip contents as they slide out
+        page.style.transition = "transform .15s ease-in, opacity .15s ease-in";
+        page.style.transform = `translateX(${-dir * 30}%)`;
+        page.style.opacity = "0";
         setTimeout(() => {
           idx = (idx + dir + pageCount) % pageCount;
           render();
           const h1 = card.offsetHeight;
-          card.style.transition = "none";
-          card.style.transform = `translateX(${dir * 30}%)`;
+          page.style.transition = "none";
+          page.style.transform = `translateX(${dir * 30}%)`;
+          page.style.opacity = "0";
           card.style.height = `${h0}px`;
           void card.offsetWidth;   // reflow so the enter tween runs from here
-          card.style.transition = "transform .18s ease-out, opacity .18s ease-out, height .18s ease-out";
-          card.style.transform = "translateX(0)";
-          card.style.opacity = "1";
+          page.style.transition = "transform .18s ease-out, opacity .18s ease-out";
+          card.style.transition = "height .18s ease-out";
+          page.style.transform = "translateX(0)";
+          page.style.opacity = "1";
           card.style.height = `${h1}px`;
           setTimeout(() => {
+            page.style.transition = "";
+            page.style.transform = "";
+            page.style.opacity = "";
             card.style.transition = "";
-            card.style.transform = "";
-            card.style.opacity = "";
             card.style.height = "";
+            card.style.overflow = "";
             animating = false;
           }, 190);
         }, 150);
