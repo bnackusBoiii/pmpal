@@ -46,6 +46,9 @@ button {
 }
 
 .card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   position: relative;
   background-size: cover;
   background-position: center;
@@ -82,6 +85,23 @@ button {
   font-weight: 700;
   color: #333;
   margin-top: 4px;
+}
+
+/* readable echo of the QR payload inside the white panel */
+.qrTxt {
+  -webkit-user-select: text;
+  user-select: text;   /* cards block selection for long-press; keep this readable */
+  margin-top: 6px;
+  padding: 0 4px 2px;
+  white-space: pre-line;   /* honor \n between tools */
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #111;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow-y: auto;
 }
 
 /* export page: square panel matching the QR pages (QR svg is square + 100% width),
@@ -750,6 +770,11 @@ textarea.lbl {
   position: relative;
   outline: 3px solid #1a7f37;
   outline-offset: -3px;
+}
+
+/* On record cards, keep the ✓ badge clear of the WO badge (also top-right). */
+.card.picked .woBadge.recWo {
+  right: 44px;
 }
 
 .card.picked::after {

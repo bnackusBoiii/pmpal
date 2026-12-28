@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#1e6fd9">
 
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=9">
 
 </head>
 
@@ -2549,7 +2549,9 @@
       const steps = [];
       if (r.wo) steps.push({ label: "Work Order", text: String(r.wo) });
       if (r.assetId) steps.push({ label: "Asset ID", text: r.assetId });
-      if (tools.length) steps.push({ label: "Tools Used", text: tools.map(t => byId.get(t) ? `${t} ${byId.get(t)}` : t).join(", ") });
+      // always present; "/" when nothing was used, one tool per line for readability
+      steps.push({ label: "Tools Used", text: tools.length ? tools.map(t => byId.get(t) ? `${t} ${byId.get(t)}` : t).join("\n") : "/" });
+      if (r.date) steps.push({ label: "Date Completed", text: r.date.slice(0, 10) });
       if (r.hours) steps.push({ label: "Time Charge", text: `${r.hours} hrs` });
       const note = recordText(r);
       if (note) steps.push({ label: "Notes / Export", text: note });
@@ -2559,6 +2561,33 @@
 
     /** Timestamp of the last swipe; suppresses the click that follows a swipe. */
     let lastSwipe = 0;
+
+    /** Timestamp of the last long-press; suppresses the click that follows it. */
+    let lastLongPress = 0;
+
+    /**
+     * Wire a long-press (~500ms hold) on an element. Cancels if the finger moves
+     * more than ~10px (so swipes and scrolls never trigger it) or lifts early.
+     * Touches that start on a button are ignored.
+     * @param {HTMLElement} el - Element to watch.
+     * @param {Function} cb - Callback fired when the long-press completes.
+     */
+    function wireLongPress(el, cb) {
+      let timer = 0, sx = 0, sy = 0;
+      el.addEventListener("touchstart", e => {
+        if (e.target.closest("button")) return;
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+        timer = setTimeout(() => { timer = 0; lastLongPress = Date.now(); cb(); }, 500);
+      }, { passive: true });
+      el.addEventListener("touchmove", e => {
+        if (!timer) return;
+        const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+        if (dx * dx + dy * dy > 100) { clearTimeout(timer); timer = 0; }
+      }, { passive: true });
+      const cancel = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+      el.addEventListener("touchend", cancel, { passive: true });
+      el.addEventListener("touchcancel", cancel, { passive: true });
+    }
 
     /**
        * Wire left/right swipe on a record card, flipping through its pages like a
@@ -2593,7 +2622,7 @@
         page.innerHTML = s.kind === "export"
           ? `<div class="qrBox mexpBox"><button class="mexpBtn" data-mexp="${s.key}">✓ Mark as exported</button></div>` +
             `<div class="qrCap">Done &middot; ${idx}/${steps.length}</div>`
-          : `<div class="qrBox">${qrSvg(s.text)}</div>` +
+          : `<div class="qrBox">${qrSvg(s.text)}<div class="qrTxt">${esc(s.text)}</div></div>` +
             `<div class="qrCap">${esc(s.label)} &middot; ${idx}/${steps.length}</div>`;
       };
 
@@ -2659,7 +2688,7 @@
     function recordCardHtml(r, byId) {
       const tools = (r.toolsUsed || []).filter(t => t && t !== "/");
       return `
-      <div class="card">
+      <div class="card" data-rec="${r.key}">
         ${r.wo ? `<span class="woBadge recWo" title="Work order">WO ${esc(String(r.wo))}</span>` : ""}
         <div class="id">${esc(r.assetId)} ${r.exported ? "✓" : ""}</div>
         <div class="desc">${esc(r.date.slice(0, 10))} · due ${esc(r.nextDue)}</div>
@@ -2689,7 +2718,6 @@
 
       document.getElementById("back").onclick = showToolsScreen;
       setGoBack(showToolsScreen);
-      document.getElementById("exportNew").onclick = () => exportRecords(recs.filter(r => !r.exported));
       document.getElementById("exportAll").onclick = () => exportRecords(recs);
 
       // Swipe a card to flip it through its QR steps (WO, asset ID, tools, time, notes).
@@ -2697,8 +2725,42 @@
         wireCardSwipe(card, recordQrSteps(recs[i], byId));
       });
 
+      // Selection mode: long-press a card to enter (with that card selected), tap
+      // cards to toggle, long-press again (or export, or leave the screen) to exit.
+      let selMode = false;
+      const selected = new Set();
+      const exportBtn = document.getElementById("exportNew");
+      const refreshSel = () => {
+        app.querySelectorAll(".card[data-rec]").forEach(c =>
+          c.classList.toggle("picked", selected.has(+c.dataset.rec)));
+        exportBtn.textContent = selMode
+          ? `Export selected (${selected.size})`
+          : `Export new (${recs.filter(r => !r.exported).length})`;
+      };
+      exportBtn.onclick = () =>
+        selMode
+          ? exportRecords(recs.filter(r => selected.has(r.key)))
+          : exportRecords(recs.filter(r => !r.exported));
+      app.querySelectorAll(".card[data-rec]").forEach(card => {
+        wireLongPress(card, () => {
+          if (selMode) { selMode = false; selected.clear(); }
+          else { selMode = true; selected.add(+card.dataset.rec); }
+          refreshSel();
+        });
+      });
+
       app.onclick = async e => {
         if (Date.now() - lastSwipe < 400) return;   // swipe just ended; ignore the trailing click
+        if (Date.now() - lastLongPress < 400) return;   // long-press just fired; ignore the trailing click
+        if (selMode && !e.target.closest("button")) {
+          const card = e.target.closest(".card[data-rec]");
+          if (card) {
+            const key = +card.dataset.rec;
+            selected.has(key) ? selected.delete(key) : selected.add(key);
+            refreshSel();
+            return;
+          }
+        }
         const b = e.target.closest("button");
         if (!b) return;
         // app persists across screens; ignore clicks that bubbled up from a
