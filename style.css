@@ -84,6 +84,14 @@ button {
   margin-top: 4px;
 }
 
+.qrBox .mexpBtn {
+  display: block;
+  width: 100%;
+  padding: 16px 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .card.hasPhoto {
   min-height: 96px;
   background-image: var(--photo);

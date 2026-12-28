@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#1e6fd9">
 
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 
 </head>
 
@@ -1805,6 +1805,16 @@
           runProcedure(asset, proc, rec, () => showAssetScreen(asset));
           return;
         }
+        if (b.dataset.mexp !== undefined) {
+          const db = await dbPromise;
+          const rec = await db.get("records", +b.dataset.mexp);
+          if (!rec) return;
+          await db.put("records", { ...rec, exported: true }, +b.dataset.mexp);
+          touch();
+          toast("Marked as exported ✓");
+          showAssetScreen(asset);
+          return;
+        }
         if (b.dataset.del === undefined) return;
         if (!confirm("Delete this record?")) return;
         const db = await dbPromise;
@@ -2543,6 +2553,7 @@
       if (r.hours) steps.push({ label: "Time Charge", text: `${r.hours} hrs` });
       const note = recordText(r);
       if (note) steps.push({ label: "Notes / Export", text: note });
+      if (!r.exported) steps.push({ kind: "export", key: r.key });
       return steps;
     }
 
@@ -2579,8 +2590,11 @@
           return;
         }
         const s = steps[idx - 1];
-        page.innerHTML = `<div class="qrBox">${qrSvg(s.text)}</div>` +
-          `<div class="qrCap">${esc(s.label)} &middot; ${idx}/${steps.length}</div>`;
+        page.innerHTML = s.kind === "export"
+          ? `<div class="qrBox"><button class="mexpBtn" data-mexp="${s.key}">✓ Mark as exported</button></div>` +
+            `<div class="qrCap">Done &middot; ${idx}/${steps.length}</div>`
+          : `<div class="qrBox">${qrSvg(s.text)}</div>` +
+            `<div class="qrCap">${esc(s.label)} &middot; ${idx}/${steps.length}</div>`;
       };
 
       // dir: 1 = swipe left (page advances), -1 = swipe right (page goes back)
@@ -2697,6 +2711,16 @@
           const asset = await (await dbPromise).get("assets", rec.assetId);
           if (!proc || !asset) { toast("Can't edit: procedure or asset missing", true); return; }
           runProcedure(asset, proc, rec);
+          return;
+        }
+        if (b.dataset.mexp !== undefined) {
+          const db = await dbPromise;
+          const rec = await db.get("records", +b.dataset.mexp);
+          if (!rec) return;
+          await db.put("records", { ...rec, exported: true }, +b.dataset.mexp);
+          touch();
+          toast("Marked as exported ✓");
+          showRecordsScreen();
           return;
         }
         if (!b || b.dataset.del === undefined) return;
