@@ -2565,6 +2565,9 @@
     /** Timestamp of the last long-press; suppresses the click that follows it. */
     let lastLongPress = 0;
 
+    /** Set by a completed long-press; swallows the synthetic click iOS fires on lift. */
+    let suppressNextClick = false;
+
     /**
      * Wire a long-press (~500ms hold) on an element. Cancels if the finger moves
      * more than ~10px (so swipes and scrolls never trigger it) or lifts early.
@@ -2575,9 +2578,16 @@
     function wireLongPress(el, cb) {
       let timer = 0, sx = 0, sy = 0;
       el.addEventListener("touchstart", e => {
+        suppressNextClick = false;   // a fresh touch is a fresh interaction
         if (e.target.closest("button")) return;
         sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-        timer = setTimeout(() => { timer = 0; lastLongPress = Date.now(); cb(); }, 500);
+        timer = setTimeout(() => {
+          timer = 0; lastLongPress = Date.now(); cb();
+          // Swallow the click iOS synthesizes when the finger finally lifts, so a
+          // long-press never doubles as a tap. Cleared by the next touchstart.
+          suppressNextClick = true;
+          setTimeout(() => { suppressNextClick = false; }, 700);
+        }, 500);
       }, { passive: true });
       el.addEventListener("touchmove", e => {
         if (!timer) return;
@@ -2752,11 +2762,13 @@
       app.onclick = async e => {
         if (Date.now() - lastSwipe < 400) return;   // swipe just ended; ignore the trailing click
         if (Date.now() - lastLongPress < 400) return;   // long-press just fired; ignore the trailing click
+        if (suppressNextClick) return;   // the long-press's synthetic click on finger-lift
         if (selMode && !e.target.closest("button")) {
           const card = e.target.closest(".card[data-rec]");
           if (card) {
             const key = +card.dataset.rec;
             selected.has(key) ? selected.delete(key) : selected.add(key);
+            if (selMode && !selected.size) selMode = false;   // last item deselected; leave selection mode
             refreshSel();
             return;
           }
