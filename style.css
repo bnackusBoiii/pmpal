@@ -650,6 +650,14 @@ textarea.lbl {
   z-index: 20;
 }
 
+/* Fullscreen asset photo viewer — tap the header photo to blow it up */
+.photoView {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #000 center / contain no-repeat;
+}
+
 .modal {
   background: #fff;
   border-radius: 14px;

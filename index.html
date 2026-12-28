@@ -9,7 +9,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#1e6fd9">
 
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 
 </head>
 
@@ -1747,6 +1747,22 @@
 
       document.getElementById("back").onclick = showHomeScreen;
       setGoBack(showHomeScreen);
+
+      // Tap the header to blow the photo up full screen; tap again to restore.
+      const head = app.querySelector(".assetHead");
+      if (photo && head) {
+        head.onclick = e => {
+          if (e.target.closest(".camBtn")) return;   // camera button keeps its own behavior
+          const prevGoBack = currentGoBack;
+          const pv = document.createElement("div");
+          pv.className = "photoView";
+          pv.style.backgroundImage = `url('${photo}')`;
+          document.body.appendChild(pv);
+          const close = () => { pv.remove(); setGoBack(prevGoBack); };
+          pv.onclick = close;
+          setGoBack(close);
+        };
+      }
 
       app.querySelectorAll("[data-start]").forEach(b => b.onclick = () =>
         runProcedure(asset, procs.find(p => p.id === b.dataset.start)));
