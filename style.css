@@ -84,12 +84,23 @@ button {
   margin-top: 4px;
 }
 
+/* export page: square panel matching the QR pages (QR svg is square + 100% width),
+   button centered so there's room to swipe around it */
+.qrBox.mexpBox {
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .qrBox .mexpBtn {
   display: block;
-  width: 100%;
+  width: calc(100% - 10px);
   padding: 16px 8px;
   font-size: 16px;
   font-weight: 700;
+  margin: 0;
 }
 
 .card.hasPhoto {
